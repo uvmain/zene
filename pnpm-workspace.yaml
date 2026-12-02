@@ -9,3 +9,10 @@ packages:
 allowBuilds:
   caddy-baron: true
 
+minimumReleaseAgeExclude:
+  - caddy-baron@5.0.4
+  - decompress-baron@1.0.6
+  - tar@8.0.5
+
+overrides:
+  katex: ^0.18.2
