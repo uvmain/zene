@@ -1,27 +1,27 @@
 module zene
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/NYTimes/gziphandler v1.1.1
 	github.com/djherbis/times v1.6.0
 	github.com/google/uuid v1.6.0
 	github.com/joho/godotenv v1.5.1
-	github.com/mmcdole/gofeed v1.5.0
-	github.com/ncruces/go-sqlite3 v0.38.2
+	github.com/mmcdole/gofeed v1.7.0
+	github.com/ncruces/go-sqlite3 v0.39.0
 	github.com/nfnt/resize v0.0.0-20180221191011-83c6a9932646
 	github.com/rs/cors v1.11.1
 	github.com/timematic/anytime v0.0.0-20250424004116-93a49dc8f85f
 	github.com/ulikunitz/xz v0.5.18
-	golang.org/x/image v0.48.0
+	golang.org/x/image v0.49.0
 	golang.org/x/sync v0.25.0
 )
 
 require (
-	github.com/mmcdole/goxpp/v2 v2.0.0 // indirect
-	github.com/ncruces/go-sqlite3-wasm/v6 v6.7.35401 // indirect
+	github.com/mmcdole/goxpp/v2 v2.1.0 // indirect
+	github.com/ncruces/go-sqlite3-wasm/v6 v6.8.35500 // indirect
 	github.com/ncruces/julianday v1.0.0 // indirect
-	golang.org/x/net v0.63.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/net v0.65.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 )
