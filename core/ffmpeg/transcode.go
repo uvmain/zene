@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sync"
+	"time"
 	"zene/core/config"
 	"zene/core/database"
 	"zene/core/logger"
@@ -32,6 +33,12 @@ func cleanupIncompleteCache(cachePath string, cacheKey string) {
 	} else {
 		logger.Printf("Deleted audio cache entry for %s", cacheKey)
 	}
+}
+
+func setTranscodeResponseHeaders(w http.ResponseWriter, contentType string) {
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Cache-Control", "no-store, no-transform")
+	w.Header().Set("X-Accel-Buffering", "no")
 }
 
 func TranscodeAndStream(ctx context.Context, w http.ResponseWriter, r *http.Request, filePathAbs string, trackId string, maxBitRate int, timeOffset int, format string) error {
@@ -163,12 +170,35 @@ func TranscodeAndStream(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		return fmt.Errorf("getting ffmpeg stderr: %w", err)
 	}
 
-	w.Header().Set("Content-Type", contentType)
+	setTranscodeResponseHeaders(w, contentType)
 	w.WriteHeader(http.StatusOK)
 
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("starting ffmpeg: %w", err)
 	}
+	streamStartedAt := time.Now()
+	var bytesWritten int64
+	var ffmpegExitErr error
+	streamResult := "completed"
+	defer func() {
+		logger.Printf(
+			"Transcode stream ended: trackId=%s client=%s UA=%q request_proto=%s range=%q accept=%q content_type=%q buffering=%q cache_control=%q status=%s bytes=%d elapsed=%s context_error=%v ffmpeg_exit_error=%v",
+			trackId,
+			r.RemoteAddr,
+			r.UserAgent(),
+			r.Proto,
+			r.Header.Get("Range"),
+			r.Header.Get("Accept"),
+			w.Header().Get("Content-Type"),
+			w.Header().Get("X-Accel-Buffering"),
+			w.Header().Get("Cache-Control"),
+			streamResult,
+			bytesWritten,
+			time.Since(streamStartedAt),
+			ctx.Err(),
+			ffmpegExitErr,
+		)
+	}()
 
 	go func() {
 		ffmpegError, _ := io.ReadAll(stderr)
@@ -201,16 +231,23 @@ func TranscodeAndStream(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		// write to a temp file first, only move to cachePath on success
 		cacheFile, err = os.Create(tempCachePath)
 		if err != nil {
+			streamResult = "cache-file-error"
 			return fmt.Errorf("creating temp cache file: %w", err)
 		}
 		cacheFileCreated = true
 		mw = io.MultiWriter(mw, cacheFile)
 	}
 
-	_, err = io.Copy(mw, stdout)
+	bytesWritten, err = io.Copy(mw, stdout)
 	waitErr := cmd.Wait()
+	ffmpegExitErr = waitErr
 
 	if err != nil {
+		if ctx.Err() != nil || net.IsClientDisconnectError(err) {
+			streamResult = "client-disconnected"
+		} else {
+			streamResult = "copy-error"
+		}
 		logger.Printf("io.Copy error while streaming %s (trackId=%s, client=%s, UA=%s): %v", filePathAbs, trackId, r.RemoteAddr, r.UserAgent(), err)
 		if createCache && cacheFileCreated {
 			cacheFile.Close()
@@ -225,9 +262,11 @@ func TranscodeAndStream(ctx context.Context, w http.ResponseWriter, r *http.Requ
 			cleanupIncompleteCache(tempCachePath, cacheKey)
 		}
 		if ctx.Err() != nil {
+			streamResult = "client-disconnected"
 			logger.Printf("ffmpeg killed due to client disconnect: %s (trackId=%s, client=%s, UA=%s)", filePathAbs, trackId, r.RemoteAddr, r.UserAgent())
 			return nil
 		}
+		streamResult = "ffmpeg-error"
 		logger.Printf("ffmpeg exited with error while streaming %s (trackId=%s, client=%s, UA=%s): %v", filePathAbs, trackId, r.RemoteAddr, r.UserAgent(), waitErr)
 		return fmt.Errorf("ffmpeg exited with error: %w", waitErr)
 	}
@@ -236,6 +275,7 @@ func TranscodeAndStream(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		cacheFile.Close()
 		// move temp file to final cache path
 		if err := os.Rename(tempCachePath, cachePath); err != nil {
+			streamResult = "cache-file-error"
 			cleanupIncompleteCache(tempCachePath, cacheKey)
 			return fmt.Errorf("failed to move temp cache file to final location: %w", err)
 		}
@@ -243,6 +283,7 @@ func TranscodeAndStream(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		cacheFileCreated = false
 		logger.Printf("Transcoding %s complete, cached at %s", filePathAbs, cachePath)
 		if err = database.UpsertAudioCacheEntry(ctx, cacheKey); err != nil {
+			streamResult = "cache-index-error"
 			cleanupIncompleteCache(cachePath, cacheKey)
 			logger.Printf("Error upserting audiocache entry for: %s", cacheKey)
 			return err

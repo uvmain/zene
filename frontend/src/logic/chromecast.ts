@@ -4,6 +4,7 @@ import { getCoverArtUrl } from '~/logic/common'
 import { debugLog } from '~/logic/logger'
 import { handleNextTrack, togglePlayback, currentTime as uiCurrentTime } from '~/logic/playbackQueue'
 import { currentVolume } from '~/logic/volume'
+import { shouldAdvanceCastQueue } from './chromecastPlaybackState'
 
 export interface CastEventValue<T> { value?: T }
 
@@ -22,6 +23,7 @@ const trackFinished = {
   mediaInfoIsNull: false,
   playerIdle: false,
   chromecastStopped: false,
+  idleReason: null as chrome.cast.media.IdleReason | null,
 }
 
 let isReplacingMedia = false
@@ -39,11 +41,11 @@ export async function initialiseChromecast() {
     debugLog('[chromecast] - initialiseChromecast called but browser is not Chrome, exiting')
     return
   }
-  window.__onGCastApiAvailable = async (isAvailable: boolean) => {
+  window.__onGCastApiAvailable = (isAvailable: boolean) => {
     if (isAvailable) {
-      await new Promise(resolve => setTimeout(() => {
+      setTimeout(() => {
         initializeCastApi()
-      }, 50))
+      }, 50)
     }
   }
   // await cast.framework.CastContext.getInstance().requestSession()
@@ -198,13 +200,18 @@ export async function loadMedia(mediaUrl: string, playItem?: PlayItem): Promise<
   const request = new window.chrome.cast.media.LoadRequest(mediaInfo)
 
   isReplacingMedia = true
+  trackFinished.chromecastStopped = false
+  trackFinished.idleReason = null
   try {
     await castSession.loadMedia(request)
     debugLog('[chromecast] - Load succeeded')
   }
   catch (err: unknown) {
     isReplacingMedia = false
-    debugLog(`[chromecast] - Error:${err instanceof Error ? err.message : JSON.stringify(err)}`)
+    const errorMessage = err instanceof Error
+      ? err.message
+      : JSON.stringify(err)
+    debugLog(`[chromecast] - Error:${errorMessage}`)
   }
 }
 
@@ -252,6 +259,7 @@ export function pause() {
 
 export function stop() {
   debugLog('[chromecast:stop]')
+  trackFinished.idleReason = null
 
   const castSession = cast.framework.CastContext.getInstance().getCurrentSession()
   if (!castSession) {
@@ -366,6 +374,8 @@ export function onMediaInfoChanged(event: CastEventValue<{ duration?: number }>)
     isReplacingMedia = false
     trackFinished.mediaInfoIsNull = false
     trackFinished.playerIdle = false
+    trackFinished.chromecastStopped = false
+    trackFinished.idleReason = null
   }
   handleNextMedia({ mediaInfoIsNull })
 }
@@ -385,17 +395,25 @@ export function onIsConnectedChanged(event: CastEventValue<boolean>) {
 }
 
 export function onPlayerStateChanged(event: CastEventValue<string>) {
-  debugLog(`[chromecast:onPlayerStateChanged] - ${JSON.stringify(event)}`)
+  const idleReason = event.value === 'IDLE'
+    ? cast.framework.CastContext.getInstance().getCurrentSession()?.getMediaSession()?.idleReason ?? null
+    : null
+  debugLog(`[chromecast:onPlayerStateChanged] - ${JSON.stringify({ ...event, idleReason })}`)
   playing.value = event.value === 'PLAYING' || event.value === 'BUFFERING'
   if (event.value === 'PLAYING') {
     seeking.value = false
   }
   if (event.value === 'IDLE') {
-    handleNextMedia({ playerIdle: true })
+    handleNextMedia({ playerIdle: true, idleReason })
   }
 }
 
-function handleNextMedia({ mediaInfoIsNull, playerIdle, chromecastStopped }: { mediaInfoIsNull?: boolean, playerIdle?: boolean, chromecastStopped?: boolean }) {
+function handleNextMedia({ mediaInfoIsNull, playerIdle, chromecastStopped, idleReason }: {
+  mediaInfoIsNull?: boolean
+  playerIdle?: boolean
+  chromecastStopped?: boolean
+  idleReason?: chrome.cast.media.IdleReason | null
+}) {
   if (mediaInfoIsNull !== undefined) {
     trackFinished.mediaInfoIsNull = mediaInfoIsNull
   }
@@ -405,17 +423,35 @@ function handleNextMedia({ mediaInfoIsNull, playerIdle, chromecastStopped }: { m
   if (chromecastStopped !== undefined) {
     trackFinished.chromecastStopped = chromecastStopped
   }
-  if (trackFinished.mediaInfoIsNull && trackFinished.playerIdle && !trackFinished.chromecastStopped) {
+  if (idleReason !== undefined) {
+    trackFinished.idleReason = idleReason
+  }
+  if (trackFinished.mediaInfoIsNull && trackFinished.playerIdle) {
+    const finishedNaturally = shouldAdvanceCastQueue({
+      mediaInfoIsNull: trackFinished.mediaInfoIsNull,
+      playerIdle: trackFinished.playerIdle,
+      chromecastStopped: trackFinished.chromecastStopped,
+      idleReason: trackFinished.idleReason,
+    })
+    const idleReason = trackFinished.idleReason
+    const chromecastStopped = trackFinished.chromecastStopped
     trackFinished.mediaInfoIsNull = false
     trackFinished.playerIdle = false
+    trackFinished.idleReason = null
+    if (!finishedNaturally) {
+      if (chromecastStopped) {
+        debugLog('[chromecast:handleNextMedia] - Cast was stopped; not loading another track')
+      }
+      else {
+        debugLog(`[chromecast:handleNextMedia] - Media became idle with reason ${idleReason ?? 'unknown'}; not loading another track`)
+      }
+      return
+    }
     if (isReplacingMedia) {
       debugLog('[chromecast:handleNextMedia] - Media was replaced, not loading another track')
       return
     }
     debugLog('[chromecast:handleNextMedia] - Track finished, loading next track')
     void handleNextTrack()
-  }
-  else if (trackFinished.mediaInfoIsNull && trackFinished.playerIdle && trackFinished.chromecastStopped) {
-    debugLog('[chromecast:handleNextMedia] - Track finished, but chromecast stopped, not loading next track')
   }
 }
