@@ -77,7 +77,7 @@ type TranscodeParamsRow struct {
 	AudioCodec    string
 	Protocol      string
 	TargetFormat  string
-	Bitrate       int
+	Bitrate       int // bits per second
 	AudioChannels int
 }
 

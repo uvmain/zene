@@ -115,13 +115,13 @@ func GetMediaTranscodeMetadata(ctx context.Context, mediaId, mediaType string) (
 		}
 		bitrateInt, err := strconv.Atoi(podcastMetadata.Bitrate)
 		if err != nil {
-			bitrateInt = config.DefaultBitRate
+			bitrateInt = config.DefaultBitRate * 1000
 		}
 		metadata.FilePath = mediaId
 		metadata.Container = podcastMetadata.FormatName
 		metadata.Codec = podcastMetadata.Codec
 		metadata.AudioChannels = podcastMetadata.Channels
-		metadata.AudioBitrate = cmp.Or(bitrateInt, config.DefaultBitRate)
+		metadata.AudioBitrate = cmp.Or(bitrateInt, config.DefaultBitRate*1000)
 		metadata.AudioSamplerate = podcastMetadata.SampleRate
 		metadata.AudioBitdepth = podcastMetadata.BitDepth
 	} else if mediaType == "song" {
@@ -133,7 +133,7 @@ func GetMediaTranscodeMetadata(ctx context.Context, mediaId, mediaType string) (
 		metadata.Container = songMetadata.Container
 		metadata.Codec = songMetadata.Codec
 		metadata.AudioChannels = songMetadata.AudioChannels
-		metadata.AudioBitrate = cmp.Or(songMetadata.AudioBitrate, config.DefaultBitRate)
+		metadata.AudioBitrate = cmp.Or(songMetadata.AudioBitrate, config.DefaultBitRate*1000)
 		metadata.AudioSamplerate = songMetadata.AudioSamplerate
 		metadata.AudioBitdepth = songMetadata.AudioBitdepth
 	}

@@ -41,6 +41,15 @@ func setTranscodeResponseHeaders(w http.ResponseWriter, contentType string) {
 	w.Header().Set("X-Accel-Buffering", "no")
 }
 
+// converts decision bitrates to the kilobits
+func TranscodeAndStreamBitsPerSecond(ctx context.Context, w http.ResponseWriter, r *http.Request, filePathAbs string, trackId string, bitRate int, timeOffset int, format string) error {
+	if bitRate <= 0 {
+		return fmt.Errorf("invalid transcode bitrate: %d bits per second", bitRate)
+	}
+	return TranscodeAndStream(ctx, w, r, filePathAbs, trackId, max(1, bitRate/1000), timeOffset, format)
+}
+
+// maxBitRate is kilobits per second.
 func TranscodeAndStream(ctx context.Context, w http.ResponseWriter, r *http.Request, filePathAbs string, trackId string, maxBitRate int, timeOffset int, format string) error {
 	if !logic.PathSegmentIsSafe(trackId) {
 		logger.Printf("Invalid track id in TranscodeAndStream: %s", trackId)

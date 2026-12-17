@@ -62,7 +62,7 @@ func HandleShareTranscodeStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err = ffmpeg.TranscodeAndStream(ctx, w, r, mediaFilepath, transcodeParamsRow.MediaId, transcodeParamsRow.Bitrate, offsetInt, transcodeParamsRow.TargetFormat)
+	err = ffmpeg.TranscodeAndStreamBitsPerSecond(ctx, w, r, mediaFilepath, transcodeParamsRow.MediaId, transcodeParamsRow.Bitrate, offsetInt, transcodeParamsRow.TargetFormat)
 	if err != nil {
 		if !net.IsClientDisconnectError(err) {
 			http.Error(w, "Error streaming audio", http.StatusInternalServerError)
