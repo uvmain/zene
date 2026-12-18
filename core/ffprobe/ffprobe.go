@@ -243,25 +243,25 @@ func ParseMetadata(ctx context.Context, ffprobeOutput types.FfprobeStandard) (ty
 
 	trackNumberInt, err := strconv.Atoi(trackNumber)
 	if err != nil {
-		logger.Printf("Error converting track number to int: %v", err)
+		logger.Printf("Error converting track number to int for %s: %v", musicBrainzTrackId, err)
 		trackNumberInt = 0
 	}
 
 	discNumberInt, err := strconv.Atoi(discNumber)
 	if err != nil {
-		logger.Printf("Error converting disc number to int: %v", err)
+		logger.Printf("Error converting disc number to int for %s: %v", musicBrainzTrackId, err)
 		discNumberInt = 0
 	}
 
 	totalTracksInt, err := strconv.Atoi(totalTracks)
 	if err != nil {
-		logger.Printf("Error converting total tracks to int: %v", err)
+		logger.Printf("Error converting total tracks to int for %s: %v", musicBrainzTrackId, err)
 		totalTracksInt = 0
 	}
 
 	totalDiscsInt, err := strconv.Atoi(totalDiscs)
 	if err != nil {
-		logger.Printf("Error converting total discs to int: %v", err)
+		logger.Printf("Error converting total discs to int for %s: %v", musicBrainzTrackId, err)
 		totalDiscsInt = 0
 	}
 
