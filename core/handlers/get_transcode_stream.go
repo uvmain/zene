@@ -74,7 +74,7 @@ func HandleGetTranscodeStream(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	err = ffmpeg.TranscodeAndStreamBitsPerSecond(ctx, w, r, mediaFilepath, transcodeParamsRow.MediaId, transcodeParamsRow.Bitrate, offsetInt, transcodeParamsRow.TargetFormat)
+	err = ffmpeg.TranscodeAndStream(ctx, w, r, mediaFilepath, transcodeParamsRow.MediaId, transcodeParamsRow.Bitrate, offsetInt, transcodeParamsRow.TargetFormat)
 	if err != nil {
 		if !net.IsClientDisconnectError(err) {
 			net.WriteSubsonicError(w, r, types.ErrorGeneric, "Error streaming audio", "")

@@ -41,15 +41,6 @@ func setTranscodeResponseHeaders(w http.ResponseWriter, contentType string) {
 	w.Header().Set("X-Accel-Buffering", "no")
 }
 
-// converts decision bitrates to the kilobits
-func TranscodeAndStreamBitsPerSecond(ctx context.Context, w http.ResponseWriter, r *http.Request, filePathAbs string, trackId string, bitRate int, timeOffset int, format string) error {
-	if bitRate <= 0 {
-		return fmt.Errorf("invalid transcode bitrate: %d bits per second", bitRate)
-	}
-	return TranscodeAndStream(ctx, w, r, filePathAbs, trackId, max(1, bitRate/1000), timeOffset, format)
-}
-
-// maxBitRate is kilobits per second.
 func TranscodeAndStream(ctx context.Context, w http.ResponseWriter, r *http.Request, filePathAbs string, trackId string, maxBitRate int, timeOffset int, format string) error {
 	if !logic.PathSegmentIsSafe(trackId) {
 		logger.Printf("Invalid track id in TranscodeAndStream: %s", trackId)
@@ -59,6 +50,17 @@ func TranscodeAndStream(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		logger.Printf("Invalid format in TranscodeAndStream: %s", format)
 		return fmt.Errorf("invalid format")
 	}
+
+	if maxBitRate <= 0 {
+		maxBitRate = config.DefaultBitRate
+	}
+
+	// if maxBitrate comes in as bites not kilobits, convert to kilobits
+	if maxBitRate > 1000 {
+		logger.Printf("maxBitRate for %s seems to be in bytes, converting to kilobits: %d", trackId, maxBitRate)
+		maxBitRate = maxBitRate / 1000
+	}
+
 	cacheKey := fmt.Sprintf("%s-%d.%s", trackId, maxBitRate, format)
 	cacheHash := sha256.Sum256([]byte(cacheKey))
 	cacheFileName := hex.EncodeToString(cacheHash[:]) + "." + format
@@ -166,7 +168,11 @@ func TranscodeAndStream(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		return fmt.Errorf("unsupported format: %s", format)
 	}
 
-	args = append(args, "-c:a", codec, "-b:a", fmt.Sprintf("%dk", maxBitRate), "-f", muxer, "pipe:1")
+	args = append(args, "-c:a", codec)
+	if codec == "aac" {
+		args = append(args, "-movflags", "+faststart")
+	}
+	args = append(args, "-b:a", fmt.Sprintf("%dk", maxBitRate), "-f", muxer, "pipe:1")
 
 	cmd := exec.CommandContext(ctx, config.FfmpegPath, args...)
 
