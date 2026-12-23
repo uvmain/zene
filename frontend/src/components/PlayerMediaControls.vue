@@ -37,6 +37,19 @@ const repeatStatusComputed = computed(() => {
   return repeatStatus.value
 })
 
+onKeyStroke('MediaPlay', (e) => {
+  e.preventDefault()
+  if (!isPlaying.value) {
+    togglePlayback()
+  }
+})
+onKeyStroke('MediaPause', (e) => {
+  e.preventDefault()
+  if (isPlaying.value) {
+    togglePlayback()
+  }
+})
+
 onKeyStroke('MediaPlayPause', (e) => {
   e.preventDefault()
   togglePlayback()
@@ -47,7 +60,17 @@ onKeyStroke('MediaTrackPrevious', (e) => {
   handlePreviousTrack()
 })
 
+onKeyStroke('MediaSkipBackward', (e) => {
+  e.preventDefault()
+  handlePreviousTrack()
+})
+
 onKeyStroke('MediaTrackNext', (e) => {
+  e.preventDefault()
+  handleNextTrack()
+})
+
+onKeyStroke('MediaSkipForward', (e) => {
   e.preventDefault()
   handleNextTrack()
 })
@@ -55,6 +78,11 @@ onKeyStroke('MediaTrackNext', (e) => {
 onKeyStroke('MediaStop', (e) => {
   e.preventDefault()
   stopPlayback()
+})
+
+onKeyStroke('RandomToggle', (e) => {
+  e.preventDefault()
+  toggleShuffle()
 })
 </script>
 
