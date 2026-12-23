@@ -10,7 +10,7 @@ import type { SubsonicSong } from '~/types/subsonicSong'
 import type { SubsonicTranscodeDecisionResponse, TranscodeDecision } from '~/types/subsonicTranscode'
 import { debugLog } from '~/logic/logger'
 import { albumSeed, apiKey, artistSeed, backendUrl } from '~/stores/main'
-import { generateSeed } from './common'
+import { clearApiKey, generateSeed } from './common'
 import { getTranscodeClientInfo } from './transcodeDecision'
 
 const concurrencyMap = new Map<string, Promise<any>>()
@@ -127,7 +127,7 @@ export async function openSubsonicFetchRequest<T>(path: string, options: Request
       const jsonData = await response.json() as Types.SubsonicResponseWrapper
       if (jsonData['subsonic-response']?.status === 'error' && [40, 44].includes(jsonData['subsonic-response']?.error?.code ?? 0)) {
       // user is not authenticated
-        apiKey.value = ''
+        await clearApiKey()
         const router = useRouter()
         await router.push('/login')
       }

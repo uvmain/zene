@@ -15,7 +15,7 @@
 
 ## Self hosted Music Server and Web player
 ### Fast, small and feature packed with smart caching
-- No rocket emojis - just good old optimisation
+- Android App
 - Light and Dark mode
 - Auto-colours based on album art
 - Visualizations with [butterchurn](https://butterchurnviz.com/) and a curated select of presets from [Ansorre's collection](https://github.com/ansorre/tens-of-thousands-milkdrop-presets-for-butterchurn)
@@ -145,7 +145,7 @@ services:
 ## localdev
 ### requirements
 - Go v1.25+
-- Node 22+
+- Node 24+
 
 ### install dependencies
 First install pnpm dependencies (this will install the frontend workspace and the Caddy localdev utility)
@@ -156,6 +156,39 @@ Then install the Golang requirements
 ```bash
 pnpm go:deps
 ```
+
+### Android app
+
+The Android project requires Android Studio, an Android SDK matching
+`frontend/android/variables.gradle`, a compatible JDK, and Node 24 or newer.
+Install dependencies with `pnpm i`, then build a sideloadable debug APK:
+
+```bash
+pnpm --filter zene-frontend android:debug
+```
+
+The APK is written to `frontend/android/app/build/outputs/apk/debug/`.
+Alternatively, run `pnpm --filter zene-frontend android:sync` followed by
+`pnpm --filter zene-frontend android:open` to build and install from Android Studio.
+The app's application ID is `com.ianbaron.zene`.
+
+Enter the HTTPS URL of your Zene server at login. The device must trust the
+server's certificate; HTTP and certificate-validation bypasses are not supported.
+On Android 17 and later, allow access to local networks if the server is on
+your LAN.
+Transcode-decision requests include the API key in the URL, as required by
+the current server API; configure reverse proxies not to log query strings.
+Android podcast downloads are stored separately from browser downloads and can
+be accessed from Downloads. They remain on the device after logout and are
+available again with the same server and API key. Delete them from Downloads
+when no longer needed. Visualizer and Chromecast remain web-only.
+
+Android may stop background services under system or device battery policies.
+Force-stopping the app prevents normal background operation until it is opened
+again. Very large queues may hit WebView message limits. Seeking in a live
+transcode is approximate and can be slow until the server has cached it.
+Background play-count reports are retried; a network failure after server
+acceptance can occasionally result in a duplicate.
 
 resolving Caddy cert issues on debian/ubuntu
 - Ensure libnss3-tools is installed

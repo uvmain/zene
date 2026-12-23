@@ -1,3 +1,4 @@
+import type { NativeState } from '~/logic/nativePlayer'
 import type { PlayItem } from '~/types'
 import type { SubsonicAlbum } from '~/types/subsonicAlbum'
 import type { SubsonicIndexArtist } from '~/types/subsonicArtist'
@@ -6,9 +7,11 @@ import type { SubsonicSong } from '~/types/subsonicSong'
 import { audioElement, clearActiveAudio, seek as elementSeek, playWhenReady } from '~/logic/audioElement'
 import { fetchAlbum, fetchArtistTopSongs, fetchRandomTracks } from '~/logic/backendFetch'
 import { getAuthenticatedTrackUrl, getCoverArtUrl } from '~/logic/common'
+import { configureNativePlayer, isAndroid, nativePlaybackError, nativePlayer, nativePodcast, nativeTrack, reportNativeError } from '~/logic/nativePlayer'
+import { decodeNativeItem } from '~/logic/nativeQueue'
 import { postPlaycount } from '~/logic/playerUtils'
 import { routeTracks } from '~/logic/routeTracks'
-import { repeatStatus, shuffleEnabled } from '~/stores/main'
+import { apiKey, backendUrl, directPlayMaxQuality, repeatStatus, shuffleEnabled, transcodeStreamQuality, volumeStore } from '~/stores/main'
 import { episodeIsStored, getStoredEpisode } from '~/stores/podcastStore'
 import * as Chromecast from './chromecast'
 import { debugLog } from './logger'
@@ -37,6 +40,99 @@ interface PlaybackOptions {
 }
 
 let currentHalfwayPoint = 0
+let nativeQueueRequest = 0
+let nativeItemData: string[] = []
+let nativeItems: PlayItem[] = []
+let syncingNativeState = false
+
+function updateNativeState(state: NativeState) {
+  const items = state.items
+  if (items && (items.length !== nativeItemData.length || items.some((item, index) => item.data !== nativeItemData[index]))) {
+    nativeItemData = items.map(item => item.data)
+    nativeItems = nativeItemData.map(decodeNativeItem)
+    currentQueue.value = nativeItems.flatMap(item => item.track
+      ? [item.track]
+      : [])
+  }
+  currentQueuePosition.value = state.index
+  currentlyPlayingItem.value = nativeItems[state.index] ?? {}
+  currentTime.value = state.position
+  isPlaying.value = state.playing
+  if (nativeItems.length > 0) {
+    syncingNativeState = true
+    repeatStatus.value = state.repeat
+    shuffleEnabled.value = state.shuffle
+    syncingNativeState = false
+  }
+  if (state.error != null && state.error !== '')
+    nativePlaybackError.value = state.error
+}
+
+export async function initializeNativePlayback() {
+  if (!isAndroid)
+    return
+
+  try {
+    await nativePlayer.addListener('state', updateNativeState)
+    if (apiKey.value && backendUrl.value) {
+      await configureNativePlayer()
+      updateNativeState(await nativePlayer.getState())
+    }
+  }
+  catch (error) {
+    reportNativeError(error)
+  }
+}
+
+async function setNativeQueue(items: ReturnType<typeof nativeTrack>[], index: number, autoPlay = true) {
+  const request = ++nativeQueueRequest
+  try {
+    nativePlaybackError.value = ''
+    await configureNativePlayer()
+    if (request !== nativeQueueRequest)
+      return
+    await nativePlayer.setQueue({
+      items,
+      index,
+      shuffle: shuffleEnabled.value,
+      repeat: repeatStatus.value,
+      autoPlay,
+    })
+    await nativePlayer.setVolume({
+      volume: Number.parseFloat(volumeStore.value),
+    })
+  }
+  catch (error) {
+    reportNativeError(error)
+  }
+}
+
+watch(apiKey, (key, previousKey) => {
+  if (isAndroid && previousKey && key !== previousKey) {
+    nativeQueueRequest++
+    nativeItemData = []
+    nativeItems = []
+    currentQueue.value = []
+    currentlyPlayingItem.value = {}
+    currentTime.value = 0
+    isPlaying.value = false
+  }
+})
+
+watch(repeatStatus, (repeat) => {
+  if (isAndroid && !syncingNativeState)
+    void nativePlayer.setRepeat({ repeat }).catch(reportNativeError)
+}, { flush: 'sync' })
+
+watch(shuffleEnabled, (shuffle) => {
+  if (isAndroid && !syncingNativeState)
+    void nativePlayer.setShuffle({ shuffle }).catch(reportNativeError)
+}, { flush: 'sync' })
+
+watch([directPlayMaxQuality, transcodeStreamQuality], () => {
+  if (isAndroid && apiKey.value && backendUrl.value)
+    void configureNativePlayer().catch(reportNativeError)
+})
 
 function setHalfwayPoint(playItem: PlayItem) {
   if (playItem.track) {
@@ -210,6 +306,18 @@ function getPreviousQueueTransition(): QueueTransition | undefined {
 }
 
 export function handlePlay(track: SubsonicSong, route = '') {
+  if (isAndroid) {
+    if (!currentQueue.value.some(item => item.id === track.id)) {
+      currentQueue.value = routeTracks.value?.some(item => item.musicBrainzId === track.musicBrainzId)
+        ? [...routeTracks.value]
+        : [track]
+    }
+    if (route)
+      nowPlayingRoute.value = route
+    void setCurrentlyPlayingTrack(track)
+    return
+  }
+
   if (currentQueue.value?.some(queueTrack => queueTrack.id === track.id)) {
     void setCurrentlyPlayingTrack(track)
   }
@@ -223,6 +331,16 @@ export function handlePlay(track: SubsonicSong, route = '') {
 }
 
 export async function setCurrentlyPlayingTrack(track: SubsonicSong, autoPlay = true) {
+  if (isAndroid) {
+    let index = currentQueue.value.findIndex(item => item.id === track.id)
+    if (index < 0) {
+      currentQueue.value = [track]
+      index = 0
+    }
+    await setNativeQueue(currentQueue.value.map(nativeTrack), index, autoPlay)
+    return
+  }
+
   const queuePosition = currentQueue.value?.indexOf(track)
   await playTrack(track, {
     autoPlay,
@@ -233,9 +351,19 @@ export async function setCurrentlyPlayingTrack(track: SubsonicSong, autoPlay = t
 }
 
 export async function setCurrentlyPlayingPodcast(episode: SubsonicPodcastEpisode) {
+  if (isAndroid) {
+    await setNativeQueue([
+      nativePodcast(episode),
+    ], 0)
+    return
+  }
+
   const stored = await episodeIsStored(episode.streamId)
   if (!stored) {
-    return getAuthenticatedTrackUrl(episode.streamId, 'podcast')
+    const src = await getAuthenticatedTrackUrl(episode.streamId, 'podcast')
+    clearQueue()
+    await startPlayback({ podcastEpisode: episode }, src)
+    return
   }
 
   const blob = await getStoredEpisode(episode.streamId)
@@ -305,6 +433,11 @@ export async function getRandomTracks(size: number = 10): Promise<SubsonicSong[]
 }
 
 export async function handleNextTrack(): Promise<SubsonicSong | undefined> {
+  if (isAndroid) {
+    await nativePlayer.next().catch(reportNativeError)
+    return undefined
+  }
+
   const transition = getNextQueueTransition()
 
   if (transition) {
@@ -317,6 +450,11 @@ export async function handleNextTrack(): Promise<SubsonicSong | undefined> {
 }
 
 export async function handlePreviousTrack(): Promise<SubsonicSong | undefined> {
+  if (isAndroid) {
+    await nativePlayer.previous().catch(reportNativeError)
+    return undefined
+  }
+
   const transition = getPreviousQueueTransition()
   if (!transition) {
     return undefined
@@ -327,6 +465,13 @@ export async function handlePreviousTrack(): Promise<SubsonicSong | undefined> {
 }
 
 export function togglePlayback() {
+  if (isAndroid) {
+    void (isPlaying.value
+      ? nativePlayer.pause()
+      : nativePlayer.play()).catch(reportNativeError)
+    return
+  }
+
   if (!audioElement.value && !Chromecast.connected.value) {
     debugLog('No audio element or Chromecast connected, cannot toggle playback')
     return
@@ -355,6 +500,11 @@ export function togglePlayback() {
 }
 
 export function stopPlayback() {
+  if (isAndroid) {
+    void nativePlayer.stop().catch(reportNativeError)
+    return
+  }
+
   if (Chromecast.connected.value) {
     void Chromecast.stop()
   }
@@ -387,6 +537,11 @@ export function updateProgress() {
 }
 
 export function seek(seekSeconds: number) {
+  if (isAndroid) {
+    void nativePlayer.seek({ seconds: seekSeconds }).catch(reportNativeError)
+    return
+  }
+
   if (Chromecast.connected.value) {
     Chromecast.seekTo(seekSeconds)
   }
@@ -399,9 +554,9 @@ export function setMediaSessionMetadata(playItem: PlayItem) {
   }
 
   const metadata = new MediaMetadata({
-    title: playItem.track?.title || playItem.podcastEpisode?.title || '',
-    artist: playItem.track?.artist || playItem.podcastEpisode?.parent || '',
-    album: playItem.track?.album || '',
+    title: playItem.track?.title ?? playItem.podcastEpisode?.title ?? '',
+    artist: playItem.track?.artist ?? playItem.podcastEpisode?.parent ?? '',
+    album: playItem.track?.album ?? '',
     artwork: [
       {
         src: playItem.track
@@ -446,6 +601,9 @@ export function setMediaSessionMetadata(playItem: PlayItem) {
 }
 
 export function setMediaSessionHandlers() {
+  if (isAndroid)
+    return
+
   if ('mediaSession' in navigator) {
     navigator.mediaSession.setActionHandler('play', () => {
       void togglePlayback()
@@ -469,6 +627,8 @@ export function setMediaSessionHandlers() {
 }
 
 watch(isPlaying, (newIsPlaying) => {
+  if (isAndroid)
+    return
   if ('mediaSession' in navigator) {
     if (newIsPlaying) {
       navigator.mediaSession.playbackState = 'playing'

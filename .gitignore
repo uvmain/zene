@@ -3,7 +3,7 @@
 *.db-wal
 .env
 node_modules
-zene
+/zene
 zene.exe
 server
 server.exe

@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Zene</string>
+    <string name="title_activity_main">Zene</string>
+    <string name="package_name">com.ianbaron.zene</string>
+    <string name="custom_url_scheme">com.ianbaron.zene</string>
+    <string name="local_network_rationale">Allow nearby devices access to connect to Zene servers on your local network. Internet-hosted servers do not need this permission.</string>
+    <string name="local_network_continue">Continue</string>
+    <string name="local_network_denied">Local servers require nearby devices permission. You can enable it in Android app settings.</string>
+</resources>

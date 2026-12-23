@@ -1,4 +1,4 @@
-import { apiKey } from '~/stores/main'
+import { apiKey, backendUrl } from '~/stores/main'
 
 export type QRLoginState = 'pending' | 'scanned' | 'approved' | 'denied' | 'expired' | 'consumed'
 
@@ -26,7 +26,7 @@ async function qrLoginFetch<T>(path: string, values: Record<string, string> = {}
     form.append('c', 'zene-frontend')
   }
 
-  const response = await fetch(`/rest/qrlogin/${path}`, {
+  const response = await fetch(`${backendUrl.value}/rest/qrlogin/${path}`, {
     method: 'POST',
     body: form,
     cache: 'no-store',

@@ -1,4 +1,5 @@
 import type { ReleaseDate } from '~/types/subsonicAlbum'
+import { isAndroid, nativePlayer } from './nativePlayer'
 import { useWakeLock } from '@vueuse/core'
 import { apiKey, backendUrl, wakeLockEnabled } from '~/stores/main'
 import { getTranscodeDecision } from './backendFetch'
@@ -59,6 +60,9 @@ export function formatTimeFromSeconds(time: number): string {
 }
 
 export async function clearApiKey() {
+  if (isAndroid) {
+    await nativePlayer.clearSession()
+  }
   apiKey.value = ''
 }
 

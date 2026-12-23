@@ -3,6 +3,8 @@ import type { SubsonicPodcastChannelsResponse } from '~/types/subsonic'
 import type { SubsonicPodcastEpisode } from '~/types/subsonicPodcasts'
 import { downloadMediaBlob, openSubsonicFetchRequest } from '~/logic/backendFetch'
 import { formatTimeFromSeconds, getCoverArtUrl } from '~/logic/common'
+import { configureNativePlayer, isAndroid, nativePlayer } from '~/logic/nativePlayer'
+import { forgetAndroidEpisode, rememberAndroidEpisode } from '~/stores/androidPodcasts'
 import { deleteStoredEpisode, episodeIsStored, setStoredEpisode } from '~/stores/podcastStore'
 
 const props = defineProps({
@@ -16,6 +18,7 @@ const router = useRouter()
 
 const episodeDownloadedLocal = ref(false)
 const localDownloadClicked = ref(false)
+const downloadError = ref('')
 
 const newlineRegex1 = /\r\n/g
 const newlineRegex2 = /\r/g
@@ -44,18 +47,41 @@ async function downloadEpisode() {
     emits('updateEpisodeStatus', props.episode.id, 'downloading')
   }
   else {
-    // download to indexedDb
     localDownloadClicked.value = true
-    const blob = await downloadMediaBlob(props.episode.streamId)
-    await setStoredEpisode(props.episode.streamId, blob)
-    updateLocalStorageStatus()
+    downloadError.value = ''
+    try {
+      if (isAndroid) {
+        await configureNativePlayer()
+        await nativePlayer.downloadPodcast({ id: props.episode.streamId })
+        await rememberAndroidEpisode(props.episode)
+      }
+      else {
+        const blob = await downloadMediaBlob(props.episode.streamId)
+        await setStoredEpisode(props.episode.streamId, blob)
+      }
+      await updateLocalStorageStatus()
+    }
+    catch (error) {
+      downloadError.value = error instanceof Error
+        ? error.message
+        : 'Download failed'
+    }
+    finally {
+      localDownloadClicked.value = false
+    }
   }
 }
 
 async function deleteEpisode() {
-  if (await episodeIsStored(props.episode.streamId)) {
-    await deleteStoredEpisode(props.episode.streamId)
-    updateLocalStorageStatus()
+  if (episodeDownloadedLocal.value) {
+    if (isAndroid) {
+      await nativePlayer.deletePodcast({ id: props.episode.streamId })
+      await forgetAndroidEpisode(props.episode.streamId)
+    }
+    else {
+      await deleteStoredEpisode(props.episode.streamId)
+    }
+    await updateLocalStorageStatus()
     localDownloadClicked.value = false
   }
   else {
@@ -79,7 +105,20 @@ const episodeStatusButtonText = computed(() => {
 })
 
 async function updateLocalStorageStatus() {
-  episodeDownloadedLocal.value = await episodeIsStored(props.episode.streamId)
+  try {
+    if (isAndroid) {
+      await configureNativePlayer()
+      episodeDownloadedLocal.value = (await nativePlayer.hasPodcast({ id: props.episode.streamId })).stored
+    }
+    else {
+      episodeDownloadedLocal.value = await episodeIsStored(props.episode.streamId)
+    }
+  }
+  catch (error) {
+    downloadError.value = error instanceof Error
+      ? error.message
+      : 'Could not check the download'
+  }
 }
 
 function navigatePodcastEpisode(episodeId: string) {
@@ -156,6 +195,9 @@ onBeforeMount(async () => {
     </div>
     <div class="whitespace-pre-line text-pretty text-ellipsis overflow-hidden line-clamp-4">
       {{ descriptionLinesCleaned }}
+    </div>
+    <div v-if="downloadError" role="alert" class="text-red-500">
+      {{ downloadError }}
     </div>
   </div>
 </template>

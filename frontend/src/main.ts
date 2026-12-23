@@ -5,6 +5,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { routes } from 'vue-router/auto-routes'
 import App from '~/App.vue'
 import { initializeAccentColour } from '~/logic/colours'
+import { isAndroid } from '~/logic/nativePlayer'
 import { createKVStoreIfNotExists } from '~/stores/keyValueIdbStore'
 import { apiKey } from '~/stores/main'
 import { createEpisodeStoreIfNotExists } from '~/stores/podcastStore'
@@ -38,6 +39,9 @@ const router = createRouter({
 })
 
 router.beforeEach((to: RouteLocationNormalized) => {
+  if (isAndroid && to.path === '/visualizer')
+    return { path: '/settings', replace: true }
+
   if ((apiKey.value == null || apiKey.value.length === 0) && to.path !== '/login' && to.path.startsWith('/shares/') === false) {
     return {
       path: '/login',

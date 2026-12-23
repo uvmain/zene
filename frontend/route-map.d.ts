@@ -73,6 +73,13 @@ declare module 'vue-router/auto-routes' {
       { artist: ParamValue<false> },
       | never
     >,
+    '/downloads': RouteRecordInfo<
+      '/downloads',
+      '/downloads',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/genres/': RouteRecordInfo<
       '/genres/',
       '/genres',
@@ -252,6 +259,14 @@ declare module 'vue-router/auto-routes' {
         | never
       pathParamNames:
         | 'artist'
+    }
+    'src/pages/downloads.vue': {
+      routes:
+        | '/downloads'
+      views:
+        | never
+      pathParamNames:
+        | never
     }
     'src/pages/genres/index.vue': {
       routes:

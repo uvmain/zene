@@ -6,7 +6,7 @@ export default antfu({
   typescript: {
     tsconfigPath: 'tsconfig.json',
   },
-  ignores: ['dist', '**/dist/**'],
+  ignores: ['dist', '**/dist/**', 'android/**'],
 }, {
   files: ['**/*.{vue,ts,js,json}'],
   rules: {
@@ -14,5 +14,10 @@ export default antfu({
     'brace-style': ['error', 'stroustrup'],
     'curly': ['off'],
     'vue/html-self-closing': 'off',
+  },
+}, {
+  files: ['**/*.test.ts'],
+  rules: {
+    'test/no-import-node-test': 'off',
   },
 })

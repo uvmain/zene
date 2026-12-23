@@ -7,12 +7,18 @@
   "scripts": {
     "dev": "vite",
     "build": "node ../utils/rmr.js dist && vite build",
+    "android:sync": "pnpm build && cap sync android",
+    "android:open": "cap open android",
+    "android:debug": "pnpm android:sync && cd android && ./gradlew assembleDebug",
+    "test": "node --test src/logic/*.test.ts",
     "preview": "vite preview",
     "cspell": "cspell \"**/*.{ts,js,vue}\"",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix"
   },
   "dependencies": {
+    "@capacitor/android": "9.2.0",
+    "@capacitor/core": "9.2.0",
     "@vueuse/core": "^15.1.0",
     "butterchurn": "^2.6.7",
     "colorthief": "^3.5.0",
@@ -24,6 +30,7 @@
   },
   "devDependencies": {
     "@antfu/eslint-config": "^10.0.0",
+    "@capacitor/cli": "9.2.0",
     "@iconify-json/ion": "^1.2.8",
     "@iconify-json/nrk": "^1.2.11",
     "@types/chrome": "^0.3.10",
