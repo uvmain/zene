@@ -1,9 +1,9 @@
 import type { ReleaseDate } from '~/types/subsonicAlbum'
-import { isAndroid, nativePlayer } from './nativePlayer'
 import { useWakeLock } from '@vueuse/core'
 import { apiKey, backendUrl, wakeLockEnabled } from '~/stores/main'
 import { getTranscodeDecision } from './backendFetch'
 import { debugLog } from './logger'
+import { isAndroid, nativePlayer } from './nativePlayer'
 
 const { isSupported, request, release } = useWakeLock()
 

@@ -1,11 +1,21 @@
 import { audioElement } from '~/logic/audioElement'
 import * as Chromecast from '~/logic/chromecast'
-import { isAndroid, nativePlayer, reportNativeError } from '~/logic/nativePlayer'
+import { isAndroid, nativeCasting, nativeCastVolume, nativePlayer, reportNativeError } from '~/logic/nativePlayer'
 import { apiKey, backendUrl, volumeStore } from '~/stores/main'
 import { debugLog } from './logger'
 
 export const previousVolume = ref(1)
 export const currentVolume = ref(1)
+
+watch(nativeCastVolume, (volume) => {
+  if (volume !== undefined)
+    currentVolume.value = volume
+})
+
+watch(nativeCasting, (casting) => {
+  if (!casting)
+    currentVolume.value = Number.parseFloat(volumeStore.value)
+})
 
 export function toggleMute() {
   if (currentVolume.value > 0) {
@@ -15,7 +25,8 @@ export function toggleMute() {
   else {
     changeVolume(previousVolume.value.toString())
   }
-  Chromecast.toggleMute()
+  if (!isAndroid)
+    Chromecast.toggleMute()
 }
 
 export function changeVolume(volumeString: string) {
@@ -32,5 +43,6 @@ export function changeVolume(volumeString: string) {
   if (!audioElement.value && !Chromecast.connected.value) {
     debugLog('No audio element or Chromecast connected, cannot change volume')
   }
-  volumeStore.value = volumeString
+  if (!isAndroid || !nativeCasting.value)
+    volumeStore.value = volumeString
 }

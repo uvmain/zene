@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isAndroid, nativeCasting, nativeCastVolume } from '~/logic/nativePlayer'
 import { changeVolume, currentVolume, toggleMute } from '~/logic/volume'
 import { volumeStore } from '~/stores/main'
 
@@ -8,7 +9,14 @@ function handleInput(e: Event) {
 }
 
 onMounted(() => {
-  changeVolume(volumeStore.value)
+  if (isAndroid) {
+    currentVolume.value = nativeCasting.value && nativeCastVolume.value !== undefined
+      ? nativeCastVolume.value
+      : Number.parseFloat(volumeStore.value)
+  }
+  else {
+    changeVolume(volumeStore.value)
+  }
 })
 </script>
 

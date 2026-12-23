@@ -12,7 +12,7 @@ import { isAndroid } from '~/logic/nativePlayer'
       </div>
       <div class="flex flex-row gap-4 items-center lg:gap-6">
         <NavOpenerMobile class="relative lg:hidden" />
-        <ChromecastButton v-if="!isAndroid" />
+        <ChromecastButton />
         <PlayerVisualizerButton v-if="!isAndroid" />
         <PlayerLyricsButton />
         <PlayerQueueButton />

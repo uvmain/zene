@@ -26,6 +26,8 @@ export interface NativeState {
   playing: boolean
   shuffle: boolean
   repeat: 'off' | '1' | 'all'
+  casting: boolean
+  castVolume?: number
   error?: string
 }
 
@@ -40,9 +42,10 @@ interface NativePlayerPlugin {
   seek: (options: { seconds: number }) => Promise<void>
   setRepeat: (options: { repeat: string }) => Promise<void>
   setShuffle: (options: { shuffle: boolean }) => Promise<void>
-  setVolume: (options: { volume: number }) => Promise<void>
+  setVolume: (options: { volume: number, localOnly?: boolean }) => Promise<void>
   getState: () => Promise<NativeState>
   clearSession: () => Promise<void>
+  showCastPicker: () => Promise<void>
   downloadPodcast: (options: { id: string }) => Promise<void>
   hasPodcast: (options: { id: string }) => Promise<{ stored: boolean }>
   deletePodcast: (options: { id: string }) => Promise<void>
@@ -51,6 +54,8 @@ interface NativePlayerPlugin {
 
 export const nativePlayer = registerPlugin<NativePlayerPlugin>('ZenePlayer')
 export const nativePlaybackError = ref('')
+export const nativeCasting = ref(false)
+export const nativeCastVolume = ref<number | undefined>()
 
 export async function configureNativePlayer() {
   await nativePlayer.configure({

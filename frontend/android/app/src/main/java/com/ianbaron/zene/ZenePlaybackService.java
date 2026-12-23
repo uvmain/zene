@@ -10,6 +10,9 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.Player;
 import androidx.media3.common.util.UnstableApi;
+import androidx.media3.cast.Cast;
+import androidx.media3.cast.CastPlayer;
+import androidx.media3.cast.RemoteCastPlayer;
 import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.datasource.ResolvingDataSource;
@@ -30,7 +33,7 @@ import java.util.ArrayList;
 @UnstableApi
 public final class ZenePlaybackService extends MediaSessionService {
     static final String CLEAR_COMMAND = "com.ianbaron.zene.CLEAR_SESSION";
-    private ExoPlayer player;
+    private Player player;
     private MediaSession session;
     private NativeStore store;
     private NativeBackend backend;
@@ -107,11 +110,14 @@ public final class ZenePlaybackService extends MediaSessionService {
         // skipped to the requested byte; cached 206 responses can seek directly.
         DefaultExtractorsFactory extractors = new DefaultExtractorsFactory()
                 .setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_CONSTANT_BITRATE_SEEKING_ALWAYS);
-        player = new ExoPlayer.Builder(this)
+        ExoPlayer localPlayer = new ExoPlayer.Builder(this)
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(resolver, extractors))
                 .setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
                         .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
                 .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_NETWORK).build();
+        RemoteCastPlayer remotePlayer = new RemoteCastPlayer.Builder(this)
+                .setMediaItemConverter(new CastItemConverter(store)).build();
+        player = new CastPlayer.Builder(this).setLocalPlayer(localPlayer).setRemotePlayer(remotePlayer).build();
         player.addListener(new Player.Listener() {
             @Override public void onMediaItemTransition(@Nullable MediaItem mediaItem, int reason) {
                 if (!restoring) counted = false;
@@ -143,6 +149,7 @@ public final class ZenePlaybackService extends MediaSessionService {
                     return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_ERROR_PERMISSION_DENIED));
                 player.stop();
                 player.clearMediaItems();
+                Cast.getSingletonInstance(getApplicationContext()).endCurrentSession(true);
                 int result = store.clearSession(args.getBoolean("clearConfig"))
                         ? SessionResult.RESULT_SUCCESS : SessionResult.RESULT_ERROR_UNKNOWN;
                 return Futures.immediateFuture(new SessionResult(result));

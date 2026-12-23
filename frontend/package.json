@@ -9,7 +9,7 @@
     "build": "node ../utils/rmr.js dist && vite build",
     "android:sync": "pnpm build && cap sync android",
     "android:open": "cap open android",
-    "android:debug": "pnpm android:sync && cd android && ./gradlew assembleDebug",
+    "android:debug": "pnpm android:sync && cd android && sh ./gradlew assembleDebug",
     "test": "node --test src/logic/*.test.ts",
     "preview": "vite preview",
     "cspell": "cspell \"**/*.{ts,js,vue}\"",
