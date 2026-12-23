@@ -7,6 +7,7 @@ import android.os.Handler;
 import android.os.Looper;
 import androidx.core.content.ContextCompat;
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.DeviceInfo;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.common.util.UnstableApi;
@@ -181,6 +182,17 @@ public final class ZenePlayerPlugin extends Plugin {
         result.put("playing", controller != null && controller.isPlaying());
         result.put("shuffle", controller != null && controller.getShuffleModeEnabled());
         result.put("repeat", controller == null ? "off" : repeatString(controller.getRepeatMode()));
+        boolean casting = controller != null
+                && controller.getDeviceInfo().playbackType == DeviceInfo.PLAYBACK_TYPE_REMOTE;
+        result.put("casting", casting);
+        if (casting) {
+            DeviceInfo info = controller.getDeviceInfo();
+            if (info.maxVolume > info.minVolume) {
+                result.put("castVolume", controller.isDeviceMuted() ? 0
+                        : (double) (controller.getDeviceVolume() - info.minVolume)
+                                / (info.maxVolume - info.minVolume));
+            }
+        }
         if (error != null) result.put("error", error);
         return result;
     }
@@ -286,8 +298,28 @@ public final class ZenePlayerPlugin extends Plugin {
     @PluginMethod public void setVolume(PluginCall call) { connected(call, p -> {
         double volume = call.getData().optDouble("volume", Double.NaN);
         if (!Double.isFinite(volume) || volume < 0 || volume > 1) throw new IllegalArgumentException();
-        p.setVolume((float) volume); call.resolve();
+        if (p.getDeviceInfo().playbackType == DeviceInfo.PLAYBACK_TYPE_REMOTE) {
+            if (call.getBoolean("localOnly", false)) { call.resolve(); return; }
+            DeviceInfo info = p.getDeviceInfo();
+            p.setDeviceVolume(info.minVolume + (int) Math.round(volume * (info.maxVolume - info.minVolume)), 0);
+            p.setDeviceMuted(volume == 0, 0);
+        } else {
+            p.setVolume((float) volume);
+        }
+        call.resolve();
     }); }
+    @PluginMethod public void showCastPicker(PluginCall call) {
+        main.post(() -> {
+            if (!(getActivity() instanceof MainActivity)) {
+                call.reject("Chromecast is unavailable");
+                return;
+            }
+            ((MainActivity) getActivity()).showCastPicker(success -> {
+                if (success) call.resolve();
+                else call.reject("Chromecast is unavailable or no devices were found");
+            });
+        });
+    }
     @PluginMethod public void getState(PluginCall call) { connected(call, p -> call.resolve(state())); }
     @PluginMethod public void clearSession(PluginCall call) { connected(call, p -> {
         changeSession(call, p, null);

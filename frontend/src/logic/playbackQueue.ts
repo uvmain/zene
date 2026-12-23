@@ -7,7 +7,7 @@ import type { SubsonicSong } from '~/types/subsonicSong'
 import { audioElement, clearActiveAudio, seek as elementSeek, playWhenReady } from '~/logic/audioElement'
 import { fetchAlbum, fetchArtistTopSongs, fetchRandomTracks } from '~/logic/backendFetch'
 import { getAuthenticatedTrackUrl, getCoverArtUrl } from '~/logic/common'
-import { configureNativePlayer, isAndroid, nativePlaybackError, nativePlayer, nativePodcast, nativeTrack, reportNativeError } from '~/logic/nativePlayer'
+import { configureNativePlayer, isAndroid, nativeCasting, nativeCastVolume, nativePlaybackError, nativePlayer, nativePodcast, nativeTrack, reportNativeError } from '~/logic/nativePlayer'
 import { decodeNativeItem } from '~/logic/nativeQueue'
 import { postPlaycount } from '~/logic/playerUtils'
 import { routeTracks } from '~/logic/routeTracks'
@@ -58,6 +58,8 @@ function updateNativeState(state: NativeState) {
   currentlyPlayingItem.value = nativeItems[state.index] ?? {}
   currentTime.value = state.position
   isPlaying.value = state.playing
+  nativeCasting.value = state.casting
+  nativeCastVolume.value = state.castVolume
   if (nativeItems.length > 0) {
     syncingNativeState = true
     repeatStatus.value = state.repeat
@@ -76,7 +78,14 @@ export async function initializeNativePlayback() {
     await nativePlayer.addListener('state', updateNativeState)
     if (apiKey.value && backendUrl.value) {
       await configureNativePlayer()
-      updateNativeState(await nativePlayer.getState())
+      const state = await nativePlayer.getState()
+      updateNativeState(state)
+      if (!state.casting) {
+        await nativePlayer.setVolume({
+          volume: Number.parseFloat(volumeStore.value),
+          localOnly: true,
+        })
+      }
     }
   }
   catch (error) {
@@ -98,9 +107,12 @@ async function setNativeQueue(items: ReturnType<typeof nativeTrack>[], index: nu
       repeat: repeatStatus.value,
       autoPlay,
     })
-    await nativePlayer.setVolume({
-      volume: Number.parseFloat(volumeStore.value),
-    })
+    if (!nativeCasting.value) {
+      await nativePlayer.setVolume({
+        volume: Number.parseFloat(volumeStore.value),
+        localOnly: true,
+      })
+    }
   }
   catch (error) {
     reportNativeError(error)
@@ -116,6 +128,8 @@ watch(apiKey, (key, previousKey) => {
     currentlyPlayingItem.value = {}
     currentTime.value = 0
     isPlaying.value = false
+    nativeCasting.value = false
+    nativeCastVolume.value = undefined
   }
 })
 
