@@ -2,8 +2,11 @@
 import md5 from 'md5'
 import QRCode from 'qrcode'
 import { createNewApiKeyWithTokenAndSalt, fetchApiKeysWithTokenAndSalt } from '~/logic/backendFetch'
+import { clearApiKey } from '~/logic/common'
+import { isAndroid } from '~/logic/nativePlayer'
 import { completeQRLoginChallenge, createQRLoginChallenge, getQRLoginChallengeStatus } from '~/logic/qrLogin'
-import { apiKey } from '~/stores/main'
+import { normalizeHttpsServerUrl } from '~/logic/serverUrl'
+import { apiKey, backendUrl } from '~/stores/main'
 
 const router = useRouter()
 const route = useRoute()
@@ -12,6 +15,7 @@ const username = ref('')
 const token = ref('')
 const salt = ref('')
 const password = ref('')
+const serverInput = ref(backendUrl.value)
 const loading = ref(false)
 const error = ref<string | null>(null)
 const passwordRef = useTemplateRef('passwordRef')
@@ -25,13 +29,25 @@ let qrPollTimer: ReturnType<typeof setTimeout> | undefined
 let qrCountdownTimer: ReturnType<typeof setInterval> | undefined
 
 const signInDisabled = computed(() => {
-  return username.value.length < 1 || password.value.length < 1 || loading.value
+  return username.value.length < 1 || password.value.length < 1 || loading.value || (isAndroid && !serverInput.value.trim())
 })
+
+async function prepareServer() {
+  if (!isAndroid)
+    return
+  const server = normalizeHttpsServerUrl(serverInput.value)
+  if (backendUrl.value !== server) {
+    await clearApiKey()
+    backendUrl.value = server
+  }
+  serverInput.value = server
+}
 
 async function login() {
   error.value = ''
   loading.value = true
   try {
+    await prepareServer()
     salt.value = Math.random().toString(36).slice(2, 10)
     token.value = md5(password.value + salt.value)
 
@@ -126,11 +142,12 @@ async function startQRLogin() {
   qrLoading.value = true
   qrError.value = ''
   try {
+    await prepareServer()
     const challenge = await createQRLoginChallenge()
     computerSecret.value = challenge.computerSecret
     qrExpiresAt.value = new Date(challenge.expiresAt)
     await nextTick()
-    const qrURL = new URL('/qr-login', window.location.origin)
+    const qrURL = new URL('qr-login', `${backendUrl.value}/`)
     qrURL.hash = new URLSearchParams({ challenge: challenge.phoneSecret }).toString()
     if (!qrCanvas.value) {
       throw new Error('QR code display is unavailable.')
@@ -158,6 +175,7 @@ onUnmounted(stopQRLogin)
   <div class="my-auto p-4 background-1 flex flex-col gap-6 max-w-screen items-center justify-center lg:(flex-row gap-12)">
     <img
       class="opacity-90 size-full max-w-400px"
+      :class="{ 'max-h-180px': isAndroid }"
       src="/minidisk.svg"
       alt="Logo"
       width="200"
@@ -167,7 +185,11 @@ onUnmounted(stopQRLogin)
       <div class="text-xl font-bold">
         Login to Zene
       </div>
-      <form class="gap-2 grid w-400px" @submit.prevent="login">
+      <form class="gap-2 grid max-w-full w-400px" @submit.prevent="login">
+        <template v-if="isAndroid">
+          <label for="server-url">HTTPS server URL</label>
+          <input id="server-url" v-model="serverInput" type="url" class="input" placeholder="https://music.example.com" required />
+        </template>
         <label for="username">
           Username
         </label>

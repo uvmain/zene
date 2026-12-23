@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isAndroid } from '~/logic/nativePlayer'
 import { isMobileNavOpen } from '~/logic/navbar'
 import { nowPlayingRoute } from '~/logic/playbackQueue'
 import NavOpenerMobile from './NavOpenerMobile.vue'
@@ -70,7 +71,12 @@ import NavOpenerMobile from './NavOpenerMobile.vue'
               <icon-nrk-dialogue class="navicon" />
             </template>
           </NavLink>
-          <NavLink route-name="Visualizer" route-prop="/visualizer">
+          <NavLink v-if="isAndroid" route-name="Downloads" route-prop="/downloads">
+            <template #icon>
+              <icon-nrk-download class="navicon" />
+            </template>
+          </NavLink>
+          <NavLink v-if="!isAndroid" route-name="Visualizer" route-prop="/visualizer">
             <template #icon>
               <icon-nrk-media-soundwave class="navicon" />
             </template>

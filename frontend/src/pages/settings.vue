@@ -5,6 +5,8 @@ import { deleteAudioCache, downloadNewFfBinaries, fetchFfVersions, openSubsonicF
 import { initializeAccentColour, resetAccentColour } from '~/logic/colours'
 import { clearApiKey, toggleWakeLock } from '~/logic/common'
 import { toggleDebug } from '~/logic/logger'
+import { isAndroid } from '~/logic/nativePlayer'
+import { normalizeHttpsServerUrl } from '~/logic/serverUrl'
 import * as Store from '~/stores/main'
 
 const isDark = useDark()
@@ -14,6 +16,8 @@ const forceTags = ref(false)
 const forceArt = ref(false)
 const showLogoutModal = ref(false)
 const ffVersions = ref<FfVersionsResponse | null>(null)
+const serverInput = ref(Store.backendUrl.value)
+const serverError = ref('')
 
 const streamQualityOptions = computed<(string | number)[]>(() => {
   return Object.values(Store.streamQualities)
@@ -84,8 +88,25 @@ async function getFfVersions() {
 }
 
 async function logOut() {
-  clearApiKey()
-  router.push('/login')
+  await clearApiKey()
+  await router.push('/login')
+}
+
+async function changeAndroidServer() {
+  try {
+    const server = normalizeHttpsServerUrl(serverInput.value)
+    if (server !== Store.backendUrl.value) {
+      await clearApiKey()
+      Store.backendUrl.value = server
+      await router.push('/login')
+    }
+    serverError.value = ''
+  }
+  catch (error) {
+    serverError.value = error instanceof Error
+      ? error.message
+      : 'Invalid server URL'
+  }
 }
 
 async function downloadFfBinaries() {
@@ -104,6 +125,9 @@ onMounted(() => {
 
 <template>
   <div class="p-4 flex flex-col gap-y-6 lg:max-w-7xl">
+    <p v-if="isAndroid">
+      The visualizer and Chromecast are available in the web player, but not in the Android app.
+    </p>
     <div class="flex gap-4">
       <ZButton @click="runScan()">
         <span class="text-nowrap">Run a scan</span>
@@ -184,7 +208,15 @@ onMounted(() => {
       </ZButton>
     </div>
 
-    <div class="mr-auto flex flex-row gap-4 items-center">
+    <div v-if="isAndroid" class="mr-auto flex flex-col gap-2">
+      <label for="android-server-url">HTTPS server URL</label>
+      <input id="android-server-url" v-model="serverInput" type="url" class="p-2 w-64" />
+      <ZButton @click="changeAndroidServer">
+        Change server and sign out
+      </ZButton>
+      <span v-if="serverError" class="text-red-500">{{ serverError }}</span>
+    </div>
+    <div v-else class="mr-auto flex flex-row gap-4 items-center">
       <label for="override-backend-url" class="text-lg font-semibold flex gap-x-2 items-center">
         <span>Override Backend URL: </span>
         <input

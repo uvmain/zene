@@ -14,6 +14,7 @@
       "@types/chrome",
       "@types/chromecast-caf-sender"
     ],
+    "allowImportingTsExtensions": true,
     "strict": true,
     "noEmit": true,
     "allowSyntheticDefaultImports": true,
@@ -22,6 +23,7 @@
   },
   "include": [
     "vite.config.ts",
+    "capacitor.config.ts",
     "uno.config.ts",
     "components.d.ts",
     "auto-imports.d.ts",

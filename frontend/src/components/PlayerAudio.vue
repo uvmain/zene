@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { audioElement, createContextOnPlay } from '~/logic/audioElement'
+import { isAndroid } from '~/logic/nativePlayer'
 import { handleNextTrack, isPlaying, updateProgress } from '~/logic/playbackQueue'
 
 const audioRef1 = useTemplateRef('audioRef1') as Ref<HTMLAudioElement>
@@ -49,11 +50,15 @@ function removeAudioEvents(audio: HTMLAudioElement) {
 }
 
 onMounted(() => {
+  if (isAndroid)
+    return
   audioElement.value = audioRef1.value
   registerAudioEvents(audioRef1.value)
 })
 
 onUnmounted(() => {
+  if (isAndroid)
+    return
   audioElement.value = null
   removeAudioEvents(audioRef1.value)
 })
@@ -61,6 +66,6 @@ onUnmounted(() => {
 
 <template>
   <div class="hidden">
-    <audio ref="audioRef1" preload="auto" crossorigin="anonymous" />
+    <audio v-if="!isAndroid" ref="audioRef1" preload="auto" crossorigin="anonymous" />
   </div>
 </template>
