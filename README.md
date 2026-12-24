@@ -181,7 +181,7 @@ the current server API; configure reverse proxies not to log query strings.
 Android podcast downloads are stored separately from browser downloads and can
 be accessed from Downloads. They remain on the device after logout and are
 available again with the same server and API key. Delete them from Downloads
-when no longer needed. The visualizer remains web-only.
+when no longer needed.
 
 Use the Cast button to select a Chromecast. The receiver must be able to reach
 the Zene server and trust its HTTPS certificate independently of the phone;

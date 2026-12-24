@@ -20,7 +20,7 @@ declare module 'butterchurn' {
   }
 
   export class Visualizer {
-    constructor(audioContext: AudioContext, canvas: HTMLCanvasElement, opts: VisualizerOptions)
+    constructor(audioContext: AudioContext | null, canvas: HTMLCanvasElement, opts: VisualizerOptions)
 
     // Properties
     opts: VisualizerOptions
@@ -75,7 +75,7 @@ declare module 'butterchurn' {
 
   export interface Butterchurn {
     createVisualizer: (
-      context: AudioContext,
+      context: AudioContext | null,
       canvas: HTMLCanvasElement,
       opts?: VisualizerOptions,
     ) => Visualizer

@@ -1,7 +1,3 @@
-<script setup lang="ts">
-import { isAndroid } from '~/logic/nativePlayer'
-</script>
-
 <template>
   <footer class="border-0 border-background-600 border-t-1 border-solid background-2 w-full bottom-0 sticky">
     <div class="px-8 py-4 flex flex-col gap-2 items-center lg:flex-row lg:gap-6">
@@ -13,7 +9,7 @@ import { isAndroid } from '~/logic/nativePlayer'
       <div class="flex flex-row gap-4 items-center lg:gap-6">
         <NavOpenerMobile class="relative lg:hidden" />
         <ChromecastButton />
-        <PlayerVisualizerButton v-if="!isAndroid" />
+        <PlayerVisualizerButton />
         <PlayerLyricsButton />
         <PlayerQueueButton />
         <PlayerVolumeSlider class="ml-2 hidden lg:flex" />

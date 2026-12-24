@@ -9,6 +9,7 @@ import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.Player;
+import androidx.media3.common.audio.AudioProcessor;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.cast.Cast;
 import androidx.media3.cast.CastPlayer;
@@ -17,6 +18,10 @@ import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.datasource.ResolvingDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
+import androidx.media3.exoplayer.audio.AudioSink;
+import androidx.media3.exoplayer.audio.DefaultAudioSink;
+import androidx.media3.exoplayer.audio.TeeAudioProcessor;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.extractor.DefaultExtractorsFactory;
 import androidx.media3.extractor.mp3.Mp3Extractor;
@@ -110,7 +115,8 @@ public final class ZenePlaybackService extends MediaSessionService {
         // skipped to the requested byte; cached 206 responses can seek directly.
         DefaultExtractorsFactory extractors = new DefaultExtractorsFactory()
                 .setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_CONSTANT_BITRATE_SEEKING_ALWAYS);
-        ExoPlayer localPlayer = new ExoPlayer.Builder(this)
+        DefaultRenderersFactory renderers = visualizerRenderers(this, VisualizerAudioBuffer.INSTANCE);
+        ExoPlayer localPlayer = new ExoPlayer.Builder(this, renderers)
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(resolver, extractors))
                 .setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
                         .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
@@ -164,6 +170,19 @@ public final class ZenePlaybackService extends MediaSessionService {
             }
         }).build();
         handler.postDelayed(tick, 1000);
+    }
+
+    static DefaultRenderersFactory visualizerRenderers(android.content.Context context, VisualizerAudioBuffer buffer) {
+        return new DefaultRenderersFactory(context) {
+            @Override protected AudioSink buildAudioSink(android.content.Context context,
+                    boolean enableFloatOutput, boolean enableAudioOutputPlaybackParams) {
+                return new DefaultAudioSink.Builder(context)
+                        .setEnableFloatOutput(false)
+                        .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+                        .setAudioProcessors(new AudioProcessor[] { new TeeAudioProcessor(buffer) })
+                        .build();
+            }
+        };
     }
 
     private void restore() {
