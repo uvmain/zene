@@ -56,3 +56,4 @@ export const backendUrl = useLocalStorage<string>('backendUrl', Capacitor.getPla
   ? ''
   : new URL(window.location.href).origin)
 export const wakeLockEnabled = useLocalStorage<boolean>('wakeLockEnabled', true)
+export const luckyDipCount = useLocalStorage<number>('luckyDipCount', 200)

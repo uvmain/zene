@@ -2,7 +2,7 @@
 import { onKeyStroke } from '@vueuse/core'
 import { getRandomTracks, handleNextTrack, handlePreviousTrack, isPlaying, nowPlayingRoute, stopPlayback, togglePlayback } from '~/logic/playbackQueue'
 import { toggleRepeat, toggleShuffle } from '~/logic/playerUtils'
-import { repeatStatus, shuffleEnabled } from '~/stores/main'
+import { luckyDipCount, repeatStatus, shuffleEnabled } from '~/stores/main'
 
 defineProps({
   compact: { type: Boolean, default: false },
@@ -11,8 +11,8 @@ defineProps({
 const router = useRouter()
 const route = useRoute()
 
-async function handleGetRandomTracks(count = 1000) {
-  await getRandomTracks(count)
+async function handleGetRandomTracks() {
+  await getRandomTracks(luckyDipCount.value)
 
   nowPlayingRoute.value = '/random-tracks'
   if (route.path !== '/random-tracks' && route.path !== '/visualizer') {
