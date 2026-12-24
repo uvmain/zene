@@ -46,6 +46,8 @@ interface NativePlayerPlugin {
   getState: () => Promise<NativeState>
   clearSession: () => Promise<void>
   showCastPicker: () => Promise<void>
+  setVisualizerEnabled: (options: { enabled: boolean }) => Promise<void>
+  getVisualizerSamples: () => Promise<{ samples: string }>
   downloadPodcast: (options: { id: string }) => Promise<void>
   hasPodcast: (options: { id: string }) => Promise<{ stored: boolean }>
   deletePodcast: (options: { id: string }) => Promise<void>

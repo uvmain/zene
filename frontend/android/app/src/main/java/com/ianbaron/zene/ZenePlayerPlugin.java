@@ -5,6 +5,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Base64;
 import androidx.core.content.ContextCompat;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.DeviceInfo;
@@ -41,6 +42,8 @@ public final class ZenePlayerPlugin extends Plugin {
     private ListenableFuture<MediaController> pending;
     private String error;
     private JSONArray cachedItems;
+    private boolean visualizerRequested;
+    private boolean activityResumed = true;
     private final Runnable progress = new Runnable() {
         @Override public void run() {
             if (controller != null && controller.isPlaying()) emit();
@@ -261,16 +264,8 @@ public final class ZenePlayerPlugin extends Plugin {
             int index = call.getInt("index", 0);
             if (!items.isEmpty() && (index < 0 || index >= items.size())) throw new IllegalArgumentException();
             int repeat = repeatMode(call.getString("repeat", "off"));
-            p.pause();
-            p.stop();
-            p.setRepeatMode(repeat);
-            p.setShuffleModeEnabled(call.getBoolean("shuffle", false));
-            if (items.isEmpty()) p.clearMediaItems();
-            else {
-                p.setMediaItems(items, index, 0);
-                p.prepare();
-                if (call.getBoolean("autoPlay", false)) p.play();
-            }
+            QueuePlayback.setQueue(p, items, index, repeat,
+                    call.getBoolean("shuffle", false), call.getBoolean("autoPlay", false));
             error = null;
             call.resolve();
         });
@@ -319,6 +314,17 @@ public final class ZenePlayerPlugin extends Plugin {
                 else call.reject("Chromecast is unavailable or no devices were found");
             });
         });
+    }
+    @PluginMethod public void setVisualizerEnabled(PluginCall call) {
+        main.post(() -> {
+            visualizerRequested = call.getBoolean("enabled", false);
+            VisualizerAudioBuffer.INSTANCE.setEnabled(visualizerRequested && activityResumed);
+            call.resolve();
+        });
+    }
+    @PluginMethod public void getVisualizerSamples(PluginCall call) {
+        String samples = Base64.encodeToString(VisualizerAudioBuffer.INSTANCE.snapshot(), Base64.NO_WRAP);
+        call.resolve(new JSObject().put("samples", samples));
     }
     @PluginMethod public void getState(PluginCall call) { connected(call, p -> call.resolve(state())); }
     @PluginMethod public void clearSession(PluginCall call) { connected(call, p -> {
@@ -403,10 +409,21 @@ public final class ZenePlayerPlugin extends Plugin {
     }
 
     @Override protected void handleOnDestroy() {
+        VisualizerAudioBuffer.INSTANCE.setEnabled(false);
         main.removeCallbacks(progress);
         if (pending != null) MediaController.releaseFuture(pending);
         controller = null;
         cachedItems = null;
         pending = null;
+    }
+
+    @Override protected void handleOnPause() {
+        activityResumed = false;
+        VisualizerAudioBuffer.INSTANCE.setEnabled(false);
+    }
+
+    @Override protected void handleOnResume() {
+        activityResumed = true;
+        if (visualizerRequested) VisualizerAudioBuffer.INSTANCE.setEnabled(true);
     }
 }

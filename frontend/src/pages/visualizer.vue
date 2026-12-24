@@ -5,8 +5,10 @@ import { onKeyStroke } from '@vueuse/core'
 import butterchurnModule from 'butterchurn'
 import { audioContext, audioNode } from '~/logic/audioElement'
 import { getButterchurnPresets } from '~/logic/backendFetch'
+import { connected as chromeCastConnected } from '~/logic/chromecast'
 import { debugLog } from '~/logic/logger'
-import { currentlyPlayingItem } from '~/logic/playbackQueue'
+import { isAndroid, nativeCasting, nativePlayer, reportNativeError } from '~/logic/nativePlayer'
+import { currentlyPlayingItem, isPlaying } from '~/logic/playbackQueue'
 
 const canvas = useTemplateRef('canvas') as Ref<HTMLCanvasElement>
 const gridParent = useTemplateRef('grid-parent') as Ref<HTMLDivElement>
@@ -19,14 +21,73 @@ const fetchedPresets = ref<ButterchurnPreset[]>([])
 const presetNameFadeTimeout = ref<NodeJS.Timeout | null>(null)
 
 const butterchurn = (butterchurnModule as any).default || butterchurnModule
+const casting = computed(() => isAndroid ? nativeCasting.value : chromeCastConnected.value)
 
 let originalWidth = 800
 let originalHeight = 600
 const meshSize = { x: 48, y: 36 }
 let animationFrameId: number | null = null
 let presetInterval: NodeJS.Timeout | null = null
+let attachedAudioNode: AudioNode | null = null
 const intervalSeconds = 25.0
 const blendSeconds = 0 // 2.7
+const waveformSize = 1024
+const waveform = {
+  timeByteArray: new Uint8Array(waveformSize).fill(128),
+  timeByteArrayL: new Uint8Array(waveformSize).fill(128),
+  timeByteArrayR: new Uint8Array(waveformSize).fill(128),
+}
+let mounted = false
+let captureActive = false
+let captureGeneration = 0
+let captureTimer: ReturnType<typeof setTimeout> | undefined
+let captureChange = Promise.resolve()
+
+function clearWaveform() {
+  waveform.timeByteArray.fill(128)
+  waveform.timeByteArrayL.fill(128)
+  waveform.timeByteArrayR.fill(128)
+}
+
+async function pollWaveform(generation: number) {
+  try {
+    const { samples } = await nativePlayer.getVisualizerSamples()
+    if (generation !== captureGeneration || !captureActive)
+      return
+    const bytes = atob(samples)
+    if (bytes.length === waveformSize * 2) {
+      for (let i = 0; i < waveformSize; i++) {
+        const left = bytes.charCodeAt(i)
+        const right = bytes.charCodeAt(i + waveformSize)
+        waveform.timeByteArrayL[i] = left
+        waveform.timeByteArrayR[i] = right
+        waveform.timeByteArray[i] = (left + right) >> 1
+      }
+    }
+    captureTimer = setTimeout(() => void pollWaveform(generation), 50)
+  }
+  catch (error) {
+    if (generation === captureGeneration)
+      reportNativeError(error)
+  }
+}
+
+function updateCapture() {
+  if (!isAndroid)
+    return
+  const active = mounted && document.visibilityState === 'visible' && !casting.value && isPlaying.value
+  if (active === captureActive)
+    return
+  captureActive = active
+  const generation = ++captureGeneration
+  clearTimeout(captureTimer)
+  clearWaveform()
+  captureChange = captureChange.then(async () => {
+    await nativePlayer.setVisualizerEnabled({ enabled: active })
+    if (active && generation === captureGeneration)
+      void pollWaveform(generation)
+  }).catch(reportNativeError)
+}
 
 const newTrackTitle = computed(() => {
   if (currentlyPlayingItem.value.track) {
@@ -40,8 +101,10 @@ const newTrackTitle = computed(() => {
 
 function renderLoop() {
   if (visualizer.value != null) {
-    visualizer.value.render()
-    requestAnimationFrame(renderLoop)
+    visualizer.value.render(isAndroid
+      ? { audioLevels: waveform }
+      : undefined)
+    animationFrameId = requestAnimationFrame(renderLoop)
   }
 }
 
@@ -52,13 +115,26 @@ function stopRenderLoop() {
   }
 }
 
-watch([audioContext, audioNode], () => {
+function destroyVisualizer() {
   stopRenderLoop()
+  if (visualizer.value && attachedAudioNode)
+    visualizer.value.disconnectAudio(attachedAudioNode)
+  attachedAudioNode = null
   visualizer.value = null
-  if (audioContext.value != null && audioNode.value != null) {
-    createVisualizer()
+  if (presetInterval) {
+    clearInterval(presetInterval)
+    presetInterval = null
   }
+}
+
+watch([audioContext, audioNode, casting], async () => {
+  destroyVisualizer()
+  await nextTick()
+  if (mounted && !casting.value)
+    createVisualizer()
 })
+
+watch([casting, isPlaying], updateCapture)
 
 function toggleFullscreen() {
   if (!canvas.value || !visualizer.value) {
@@ -94,7 +170,7 @@ function setFullscreen() {
 }
 
 function createVisualizer() {
-  if (!canvas.value || !audioContext.value || !audioNode.value || !fetchedPresets.value || fetchedPresets.value.length === 0) {
+  if (visualizer.value || !canvas.value || (!isAndroid && (!audioContext.value || !audioNode.value)) || fetchedPresets.value.length === 0) {
     const errorObject = {
       canvas: !!canvas.value,
       audioContext: !!audioContext.value,
@@ -129,9 +205,12 @@ function createVisualizer() {
     meshHeight: meshSize.y,
   }
 
-  visualizer.value = butterchurn.createVisualizer(audioContext.value, canvas.value, options) as Visualizer
+  visualizer.value = butterchurn.createVisualizer(isAndroid ? null : audioContext.value!, canvas.value, options) as Visualizer
 
-  visualizer.value.connectAudio(audioNode.value)
+  if (!isAndroid && audioNode.value) {
+    visualizer.value.connectAudio(audioNode.value)
+    attachedAudioNode = audioNode.value
+  }
 
   loadRandomPreset()
 
@@ -180,15 +259,18 @@ watch(currentlyPlayingItem, (newTrack, oldTrack) => {
 })
 
 onMounted(async () => {
-  if (canvas.value) {
-    canvas.value.addEventListener('dblclick', toggleFullscreen)
-  }
+  mounted = true
   document.addEventListener('fullscreenchange', onFullScreenChangeListener)
+  document.addEventListener('visibilitychange', updateCapture)
+  updateCapture()
 
   const presets = await getButterchurnPresets({ random: true, count: 200 })
+  if (!mounted)
+    return
   fetchedPresets.value = presets
 
-  createVisualizer()
+  if (!casting.value)
+    createVisualizer()
 
   setTimeout(() => {
     initialFadeIn.value = false
@@ -196,24 +278,25 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
-  if (canvas.value) {
-    canvas.value.removeEventListener('dblclick', toggleFullscreen)
-  }
+  mounted = false
+  updateCapture()
   document.removeEventListener('fullscreenchange', onFullScreenChangeListener)
-  stopRenderLoop()
-  visualizer.value = null
-  if (presetInterval) {
-    clearInterval(presetInterval)
-  }
+  document.removeEventListener('visibilitychange', updateCapture)
+  destroyVisualizer()
+  if (presetNameFadeTimeout.value)
+    clearTimeout(presetNameFadeTimeout.value)
 })
 </script>
 
 <template>
-  <div ref="grid-parent" class="group grid h-full w-full">
-    <div v-if="!audioContext" class="text-sm px-4 py-2 corner-cut bg-background-300/60 flex col-span-full row-span-full items-center justify-center z-2 backdrop-blur-xl dark:bg-background-900/60">
+  <div v-if="casting" class="text-sm px-4 py-2 corner-cut bg-background-300/60 flex col-span-full row-span-full items-center justify-center z-2 backdrop-blur-xl dark:bg-background-900/60">
+    The visualizer is not available whilst Chromecast is connected.
+  </div>
+  <div v-else ref="grid-parent" class="group grid h-full w-full">
+    <div v-if="!isAndroid && !audioContext" class="text-sm px-4 py-2 corner-cut bg-background-300/60 flex col-span-full row-span-full items-center justify-center z-2 backdrop-blur-xl dark:bg-background-900/60">
       No audio context available yet. Play a track to see the visualizer.
     </div>
-    <canvas ref="canvas" class="col-span-full row-span-full h-full w-full z-1" />
+    <canvas ref="canvas" class="col-span-full row-span-full h-full w-full z-1" @dblclick="toggleFullscreen" />
     <div
       class="text-primary corner-cut col-span-full row-span-full w-80 transition-opacity duration-1000 transition-ease-out z-2 bg-cover bg-center group-hover:opacity-100"
       :class="{
