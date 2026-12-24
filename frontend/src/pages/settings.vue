@@ -126,7 +126,7 @@ onMounted(() => {
 <template>
   <div class="p-4 flex flex-col gap-y-6 lg:max-w-7xl">
     <p v-if="isAndroid">
-      The visualizer and Chromecast are available in the web player, but not in the Android app.
+      The visualizer is available in the web player, but not in the Android app.
     </p>
     <div class="flex gap-4">
       <ZButton @click="runScan()">
@@ -187,10 +187,18 @@ onMounted(() => {
       </ZButton>
     </div>
 
-    <div class="flex flex-row gap-2 items-center">
+    <div v-if="!isAndroid" class="flex flex-row gap-2 items-center">
       <label for="wake-lock" class="flex gap-x-2 items-center">
         <input id="wake-lock" v-model="Store.wakeLockEnabled.value" type="checkbox" class="accent-main-400 size-4" @change="toggleWakeLock">
         <span class="text-nowrap">Wake Lock - this is required to prevent the screen from turning off while using chromecast</span>
+      </label>
+    </div>
+
+    <div class="flex flex-row gap-2 items-center">
+      <label for="lucky-dip-count" class="flex gap-x-2 items-center">
+        <span class="text-nowrap">Lucky Dip Count</span>
+        <input id="lucky-dip-count" v-model="Store.luckyDipCount.value" type="range" step="50" min="50" max="1000" class="p-2 w-24 accent-main-400" />
+        <span>{{ Store.luckyDipCount.value }}</span>
       </label>
     </div>
 
