@@ -3,7 +3,7 @@ import md5 from 'md5'
 import QRCode from 'qrcode'
 import { createNewApiKeyWithTokenAndSalt, fetchApiKeysWithTokenAndSalt } from '~/logic/backendFetch'
 import { clearApiKey } from '~/logic/common'
-import { isAndroid } from '~/logic/nativePlayer'
+import { configureNativePlayer, isAndroid } from '~/logic/nativePlayer'
 import { completeQRLoginChallenge, createQRLoginChallenge, getQRLoginChallengeStatus } from '~/logic/qrLogin'
 import { normalizeHttpsServerUrl } from '~/logic/serverUrl'
 import { apiKey, backendUrl } from '~/stores/main'
@@ -76,6 +76,8 @@ async function login() {
 }
 
 async function redirectAfterLogin() {
+  if (isAndroid)
+    await configureNativePlayer()
   const redirect = typeof route.query.redirect === 'string'
     ? route.query.redirect
     : '/'

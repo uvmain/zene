@@ -229,7 +229,8 @@ public final class ZenePlayerPlugin extends Plugin {
             while (url.endsWith("/")) url = url.substring(0, url.length() - 1);
             JSONObject config = new JSONObject().put("serverUrl", url).put("apiKey", call.getString("apiKey"))
                     .put("directPlayMaxQuality", call.getData().opt("directPlayMaxQuality"))
-                    .put("transcodeStreamQuality", call.getData().opt("transcodeStreamQuality"));
+                    .put("transcodeStreamQuality", call.getData().opt("transcodeStreamQuality"))
+                    .put("luckyDipCount", call.getData().opt("luckyDipCount"));
             if (downloads.version() < 0) {
                 call.reject("A session change is already in progress");
                 return;

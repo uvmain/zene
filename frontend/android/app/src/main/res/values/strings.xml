@@ -7,4 +7,13 @@
     <string name="local_network_rationale">Allow nearby devices access to connect to Zene servers on your local network. Internet-hosted servers do not need this permission.</string>
     <string name="local_network_continue">Continue</string>
     <string name="local_network_denied">Local servers require nearby devices permission. You can enable it in Android app settings.</string>
+    <string name="car_setup_required">Sign in and configure your server in Zene on your phone.</string>
+    <string name="car_server_unavailable">Cannot reach the Zene server. Check your connection on your phone.</string>
+    <string name="car_sign_in_again">Sign in again to Zene on your phone.</string>
+    <string name="car_library">Library</string>
+    <string name="car_play_random">Play random</string>
+    <string name="car_no_results">No matching music was found.</string>
+    <string name="car_account_changed">Your account changed. Open Zene on your phone and try again.</string>
+    <string name="car_invalid_request">This music selection is no longer available.</string>
+    <string name="car_list_changed">The music list changed. Browse it again.</string>
 </resources>

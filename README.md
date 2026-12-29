@@ -183,6 +183,13 @@ be accessed from Downloads. They remain on the device after logout and are
 available again with the same server and API key. Delete them from Downloads
 when no longer needed.
 
+For Android Auto, sign in and configure the server on the phone first. To use
+a sideloaded media app, enable Android Auto developer mode and its **Unknown
+sources** setting; see the [Android Auto testing instructions](https://developer.android.com/training/cars/testing).
+The phone must be able to reach the server for library browsing and search.
+**Play random**, in the playback controls and at the top of **Tracks**, works
+like the web player's lucky dip and uses the same Lucky Dip Count setting.
+
 Use the Cast button to select a Chromecast. The receiver must be able to reach
 the Zene server and trust its HTTPS certificate independently of the phone;
 phone-only podcast downloads cannot be sent directly to the receiver. Casting

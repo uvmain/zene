@@ -11,7 +11,7 @@ import { configureNativePlayer, isAndroid, nativeCasting, nativeCastVolume, nati
 import { decodeNativeItem } from '~/logic/nativeQueue'
 import { postPlaycount } from '~/logic/playerUtils'
 import { routeTracks } from '~/logic/routeTracks'
-import { apiKey, backendUrl, directPlayMaxQuality, repeatStatus, shuffleEnabled, transcodeStreamQuality, volumeStore } from '~/stores/main'
+import { apiKey, backendUrl, directPlayMaxQuality, luckyDipCount, repeatStatus, shuffleEnabled, transcodeStreamQuality, volumeStore } from '~/stores/main'
 import { episodeIsStored, getStoredEpisode } from '~/stores/podcastStore'
 import * as Chromecast from './chromecast'
 import { debugLog } from './logger'
@@ -143,7 +143,7 @@ watch(shuffleEnabled, (shuffle) => {
     void nativePlayer.setShuffle({ shuffle }).catch(reportNativeError)
 }, { flush: 'sync' })
 
-watch([directPlayMaxQuality, transcodeStreamQuality], () => {
+watch([directPlayMaxQuality, transcodeStreamQuality, luckyDipCount], () => {
   if (isAndroid && apiKey.value && backendUrl.value)
     void configureNativePlayer().catch(reportNativeError)
 })

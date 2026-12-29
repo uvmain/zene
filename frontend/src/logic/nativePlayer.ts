@@ -3,7 +3,7 @@ import type { PlayItem } from '~/types'
 import type { SubsonicPodcastEpisode } from '~/types/subsonicPodcasts'
 import type { SubsonicSong } from '~/types/subsonicSong'
 import { Capacitor, registerPlugin } from '@capacitor/core'
-import { apiKey, backendUrl, directPlayMaxQuality, transcodeStreamQuality } from '~/stores/main'
+import { apiKey, backendUrl, directPlayMaxQuality, luckyDipCount, transcodeStreamQuality } from '~/stores/main'
 import { getCoverArtUrl } from './common'
 
 export const isAndroid = Capacitor.getPlatform() === 'android'
@@ -32,7 +32,7 @@ export interface NativeState {
 }
 
 interface NativePlayerPlugin {
-  configure: (options: { serverUrl: string, apiKey: string, directPlayMaxQuality: string | number, transcodeStreamQuality: string | number }) => Promise<void>
+  configure: (options: { serverUrl: string, apiKey: string, directPlayMaxQuality: string | number, transcodeStreamQuality: string | number, luckyDipCount: number }) => Promise<void>
   setQueue: (options: { items: NativeItem[], index: number, shuffle: boolean, repeat: string, autoPlay: boolean }) => Promise<void>
   play: () => Promise<void>
   pause: () => Promise<void>
@@ -65,6 +65,7 @@ export async function configureNativePlayer() {
     apiKey: apiKey.value,
     directPlayMaxQuality: directPlayMaxQuality.value,
     transcodeStreamQuality: transcodeStreamQuality.value,
+    luckyDipCount: Number(luckyDipCount.value),
   })
 }
 

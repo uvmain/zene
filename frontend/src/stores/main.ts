@@ -53,7 +53,7 @@ export const volumeStore = useLocalStorage<string>('volumeStore', '1')
 export const accentColour = useLocalStorage<string>('accentColour', 'hsla(22 95% 60% / 1)')
 export const autoSwitchColours = useLocalStorage<boolean>('autoSwitchColours', true)
 export const backendUrl = useLocalStorage<string>('backendUrl', Capacitor.getPlatform() === 'android'
-  ? ''
+  ? 'https://zene.domain'
   : new URL(window.location.href).origin)
 export const wakeLockEnabled = useLocalStorage<boolean>('wakeLockEnabled', true)
 export const luckyDipCount = useLocalStorage<number>('luckyDipCount', 200)
