@@ -2,9 +2,12 @@ package com.ianbaron.zene;
 
 import android.Manifest;
 import android.app.AlertDialog;
+import android.app.SearchManager;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Toast;
@@ -37,6 +40,7 @@ public class MainActivity extends BridgeActivity {
         routeButton.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         addContentView(routeButton, new ViewGroup.LayoutParams(1, 1));
         routeButtonSetup = MediaRouteButtonFactory.setUpMediaRouteButton(this, routeButton);
+        if (savedInstanceState == null) handleVoiceSearch(getIntent());
         if (savedInstanceState == null && Build.VERSION.SDK_INT >= 37
                 && ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_LOCAL_NETWORK)
                         != PackageManager.PERMISSION_GRANTED) {
@@ -51,6 +55,25 @@ public class MainActivity extends BridgeActivity {
                 localNetworkPermission.launch(Manifest.permission.ACCESS_LOCAL_NETWORK);
             }
         }
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleVoiceSearch(intent);
+    }
+
+    private void handleVoiceSearch(Intent intent) {
+        if (intent == null || !MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH.equals(intent.getAction())) return;
+        String query = intent.getStringExtra(SearchManager.QUERY);
+        String search = query == null ? "" : query;
+        Bundle voiceExtras = new Bundle();
+        for (String key : new String[] { MediaStore.EXTRA_MEDIA_FOCUS, MediaStore.EXTRA_MEDIA_ARTIST,
+                MediaStore.EXTRA_MEDIA_ALBUM }) {
+            String value = intent.getStringExtra(key);
+            if (value != null && value.length() <= 512) voiceExtras.putString(key, value);
+        }
+        VoiceSearchDispatcher.play(getApplicationContext(), search, voiceExtras);
     }
 
     void showCastPicker(PluginCallResult result) {
