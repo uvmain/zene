@@ -98,6 +98,9 @@ public class NativeCarCatalogTest {
                     } else if (header.startsWith("POST /rest/getTopSongs ")) {
                         response.put("topSongs", new JSONObject().put("song",
                                 new JSONArray().put(track("top1")).put(track("top2"))));
+                    } else if (header.startsWith("POST /rest/getRandomSongs ")) {
+                        response.put("randomSongs", new JSONObject().put("song",
+                                new JSONArray().put(track("random1")).put(track("random2"))));
                     } else throw new IOException("Unexpected request: " + header);
                     if (switchAccount) store.saveConfig(new JSONObject().put("serverUrl", "http://127.0.0.1:" + server.getLocalPort()).put("apiKey", "different"));
                     byte[] data = new JSONObject().put("subsonic-response", response).toString().getBytes(StandardCharsets.UTF_8);
@@ -160,6 +163,17 @@ public class NativeCarCatalogTest {
         switchAccount = true;
         try { catalog.search("hello"); fail(); } catch (IOException expected) { assertTrue(expected.getMessage().contains("Account changed")); }
         try { catalog.resolve(Collections.singletonList(results.get(0))); fail(); } catch (IOException expected) { assertTrue(expected.getMessage().contains("Account changed")); }
+    }
+
+    @Test public void playRandomUsesLuckyDipCount() throws Exception {
+        assertEquals("random1", catalog.random().mediaItems.get(0).mediaId);
+        assertTrue(lastBody.contains("&size=200"));
+        store.saveConfig(store.config().put("luckyDipCount", 50));
+        MediaItem tracks = catalog.browse(NativeCarCatalog.ROOT_ID).get(2);
+        MediaItem entry = catalog.browse(tracks.mediaId).get(0);
+        assertEquals("Play random", catalog.getItem(entry.mediaId).mediaMetadata.title);
+        assertEquals(2, catalog.resolve(Collections.singletonList(entry)).mediaItems.size());
+        assertTrue(lastBody.contains("&size=50"));
     }
 
     @Test public void artistPlaysTopSongs() throws Exception {

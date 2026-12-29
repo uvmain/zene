@@ -132,7 +132,8 @@ final class NativeCarCatalog {
             boolean keyed = n.kind.equals("album") || n.kind.equals("artist") || n.kind.equals("playlist");
             boolean search = n.kind.equals("songs") || n.kind.equals("search-albums") || n.kind.equals("search-artists");
             boolean category = n.kind.equals("albums") || n.kind.equals("artists") || n.kind.equals("playlists");
-            if ((!keyed && !search && !category) || (keyed && n.key.isEmpty()) || (category && !n.key.isEmpty())
+            boolean random = n.kind.equals("random") && n.key.isEmpty() && n.offset == 0 && n.index == -1;
+            if ((!keyed && !search && !category && !random) || (keyed && n.key.isEmpty()) || (category && !n.key.isEmpty())
                     || (n.offset < 0 || n.offset > MAX_OFFSET || n.offset % PAGE != 0)
                     || n.index < -1 || n.index >= PAGE || (n.index == -1) != n.song.isEmpty()
                     || (n.index >= 0 && !(n.kind.equals("album") || n.kind.equals("playlist") || n.kind.equals("songs")))
@@ -259,6 +260,8 @@ final class NativeCarCatalog {
                 JSONObject track = object(items, position);
                 if (!n.song.equals(itemId(track))) throw new IOException("Track list changed; browse again");
                 result = song(c, n, n.index, track);
+            } else if (n.kind.equals("random")) {
+                result = randomItem(c);
             } else if (n.offset > 0) {
                 result = folder(n, "Next", false, null);
             } else {
@@ -294,6 +297,7 @@ final class NativeCarCatalog {
         int start = serverPaged(n) ? 0 : n.offset;
         int end = Math.min(items.length(), start + PAGE);
         ArrayList<MediaItem> result = new ArrayList<>();
+        if (n.kind.equals("songs") && n.key.isEmpty() && n.offset == 0) result.add(randomItem(c));
         for (int i = start; i < end; i++) {
             JSONObject item = object(items, i);
             switch (n.kind) {
@@ -309,6 +313,18 @@ final class NativeCarCatalog {
         if (items.length() > end && n.offset <= MAX_OFFSET - PAGE)
             result.add(folder(n.page(n.offset + PAGE), "Next", false, null));
         return result;
+    }
+
+    private static MediaItem randomItem(Context c) throws IOException {
+        MediaMetadata metadata = new MediaMetadata.Builder().setTitle("Play random")
+                .setIsBrowsable(false).setIsPlayable(true).build();
+        return new MediaItem.Builder().setMediaId(id(node(c, "random", "", 0))).setMediaMetadata(metadata).build();
+    }
+
+    /** The same random selection as the web player's lucky dip. */
+    @WorkerThread MediaSession.MediaItemsWithStartPosition random() throws IOException {
+        Context c = context();
+        return resolve(c, node(c, "random", "", 0));
     }
 
     private static String moreTitle(String kind) {
@@ -372,7 +388,12 @@ final class NativeCarCatalog {
     private MediaSession.MediaItemsWithStartPosition resolve(Context c, Node n) throws IOException {
         List<MediaItem> tracks;
         int index = 0;
-        if (n.kind.equals("artist")) {
+        if (n.kind.equals("random")) {
+            int size = Math.max(1, Math.min(c.config.optInt("luckyDipCount", 200), 1000));
+            JSONArray songs = array(request(c, "getRandomSongs", "size", Integer.toString(size)),
+                    "randomSongs", "song");
+            tracks = tracks(c, songs, songs.length());
+        } else if (n.kind.equals("artist")) {
             JSONArray top = array(request(c, "getTopSongs", "id", n.key, "count", Integer.toString(TOP_SONGS)),
                     "topSongs", "song");
             tracks = tracks(c, top, Math.min(TOP_SONGS, top.length()));

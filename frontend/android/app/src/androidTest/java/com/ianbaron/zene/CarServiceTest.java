@@ -6,6 +6,8 @@ import static org.junit.Assert.assertTrue;
 import android.content.ComponentName;
 import android.content.Context;
 import android.media.browse.MediaBrowser;
+import android.media.session.MediaController;
+import android.media.session.PlaybackState;
 import android.os.Bundle;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -39,6 +41,34 @@ public class CarServiceTest {
         try {
             assertTrue("Browser connection timed out", connected.await(15, TimeUnit.SECONDS));
             assertEquals(NativeCarCatalog.ROOT_ID, root.get());
+        } finally {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> browser.get().disconnect());
+        }
+    }
+
+    @Test public void carControllersSeePlayRandomButton() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        CountDownLatch connected = new CountDownLatch(1);
+        AtomicReference<MediaBrowser> browser = new AtomicReference<>();
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            browser.set(new MediaBrowser(context, new ComponentName(context, ZenePlaybackService.class),
+                    new MediaBrowser.ConnectionCallback() {
+                        @Override public void onConnected() { connected.countDown(); }
+                    }, null));
+            browser.get().connect();
+        });
+        try {
+            assertTrue("Browser connection timed out", connected.await(15, TimeUnit.SECONDS));
+            MediaController controller = new MediaController(context, browser.get().getSessionToken());
+            long deadline = System.currentTimeMillis() + 15000;
+            boolean found = false;
+            while (!found && System.currentTimeMillis() < deadline) {
+                PlaybackState state = controller.getPlaybackState();
+                if (state != null) for (PlaybackState.CustomAction action : state.getCustomActions())
+                    found |= ZenePlaybackService.RANDOM_COMMAND.equals(action.getAction());
+                if (!found) Thread.sleep(50);
+            }
+            assertTrue("Play random action missing", found);
         } finally {
             InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> browser.get().disconnect());
         }

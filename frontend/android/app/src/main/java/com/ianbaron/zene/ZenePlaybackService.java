@@ -25,6 +25,7 @@ import androidx.media3.exoplayer.audio.TeeAudioProcessor;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.extractor.DefaultExtractorsFactory;
 import androidx.media3.extractor.mp3.Mp3Extractor;
+import androidx.media3.session.CommandButton;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaLibraryService;
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession;
@@ -49,6 +50,7 @@ import java.util.concurrent.Executors;
 @UnstableApi
 public final class ZenePlaybackService extends MediaLibraryService {
     static final String CLEAR_COMMAND = "com.ianbaron.zene.CLEAR_SESSION";
+    static final String RANDOM_COMMAND = "com.ianbaron.zene.PLAY_RANDOM";
     private Player player;
     private MediaLibrarySession session;
     private NativeStore store;
@@ -57,6 +59,7 @@ public final class ZenePlaybackService extends MediaLibraryService {
     private final ExecutorService catalogExecutor = Executors.newFixedThreadPool(2);
     private final Handler handler = new Handler(Looper.getMainLooper());
     private int catalogGeneration;
+    private int queueRequest;
     private boolean counted;
     private boolean restoring;
     private boolean queueDirty = true;
@@ -156,18 +159,21 @@ public final class ZenePlaybackService extends MediaLibraryService {
                     return MediaSession.ConnectionResult.reject();
                 MediaSession.ConnectionResult.AcceptedResultBuilder result =
                         new MediaSession.ConnectionResult.AcceptedResultBuilder(session);
+                androidx.media3.session.SessionCommands.Builder sessionCommands =
+                        MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+                                .add(new SessionCommand(RANDOM_COMMAND, Bundle.EMPTY));
                 if (!isOwnController(controller)) {
                     Player.Commands commands = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
                             .remove(Player.COMMAND_CHANGE_MEDIA_ITEMS).build();
                     result.setAvailablePlayerCommands(commands);
                 } else {
-                    result.setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
-                            .add(new SessionCommand(CLEAR_COMMAND, Bundle.EMPTY)).build());
+                    sessionCommands.add(new SessionCommand(CLEAR_COMMAND, Bundle.EMPTY));
                 }
-                return result.build();
+                return result.setAvailableSessionCommands(sessionCommands.build()).build();
             }
             @Override public ListenableFuture<SessionResult> onCustomCommand(MediaSession session,
                     MediaSession.ControllerInfo controller, SessionCommand command, Bundle args) {
+                if (RANDOM_COMMAND.equals(command.customAction)) return playRandom(session, controller);
                 if (!isOwnController(controller) || !CLEAR_COMMAND.equals(command.customAction))
                     return Futures.immediateFuture(new SessionResult(SessionError.ERROR_PERMISSION_DENIED));
                 catalogGeneration++;
@@ -228,6 +234,7 @@ public final class ZenePlaybackService extends MediaLibraryService {
             @Override public ListenableFuture<MediaSession.MediaItemsWithStartPosition> onSetMediaItems(
                     MediaSession session, MediaSession.ControllerInfo controller, List<MediaItem> mediaItems,
                     int startIndex, long startPositionMs) {
+                queueRequest++;
                 if (isOwnController(controller) && (mediaItems.size() != 1
                         || mediaItems.get(0).requestMetadata.searchQuery == null))
                     return Futures.immediateFuture(new MediaSession.MediaItemsWithStartPosition(
@@ -255,8 +262,32 @@ public final class ZenePlaybackService extends MediaLibraryService {
                             return Futures.immediateFailedFuture(error);
                         }, MoreExecutors.directExecutor());
             }
-        }).build();
+        }).setMediaButtonPreferences(ImmutableList.of(new CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                .setCustomIconResId(R.drawable.ic_play_random)
+                .setDisplayName(getString(R.string.car_play_random))
+                .setSessionCommand(new SessionCommand(RANDOM_COMMAND, Bundle.EMPTY))
+                .build())).build();
         handler.postDelayed(tick, 1000);
+    }
+
+    private ListenableFuture<SessionResult> playRandom(MediaSession mediaSession,
+            MediaSession.ControllerInfo controller) {
+        int request = ++queueRequest;
+        ListenableFuture<SessionResult> result = Futures.transform(catalogRequest(catalog::random), queue -> {
+            // A newer selection wins over a slow response.
+            if (request != queueRequest) return new SessionResult(SessionResult.RESULT_INFO_SKIPPED);
+            QueuePlayback.setQueue(player, queue.mediaItems, queue.startIndex,
+                    player.getRepeatMode(), player.getShuffleModeEnabled(), true);
+            // Start at the beginning of the shuffle order so that no track is left behind.
+            if (player.getShuffleModeEnabled())
+                player.seekToDefaultPosition(player.getCurrentTimeline().getFirstWindowIndex(true));
+            return new SessionResult(SessionResult.RESULT_SUCCESS);
+        }, MoreExecutors.directExecutor());
+        return Futures.catching(result, Exception.class, error -> {
+            SessionError sessionError = catalogError(error);
+            mediaSession.sendError(controller, sessionError);
+            return new SessionResult(sessionError);
+        }, MoreExecutors.directExecutor());
     }
 
     static DefaultRenderersFactory visualizerRenderers(android.content.Context context, VisualizerAudioBuffer buffer) {
