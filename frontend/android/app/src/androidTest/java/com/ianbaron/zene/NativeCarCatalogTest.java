@@ -1,4 +1,4 @@
-package com.ianbaron.zene;
+package com.uvmain.zene;
 
 import static org.junit.Assert.*;
 
@@ -40,6 +40,8 @@ public class NativeCarCatalogTest {
     private volatile String lastBody = "";
     private volatile boolean switchAccount;
     private volatile Throwable serverError;
+    private volatile int albumListRequests;
+    private volatile boolean manyAlbumLetters;
 
     @Before public void setup() throws Exception {
         target = InstrumentationRegistry.getInstrumentation().getTargetContext();
@@ -78,6 +80,23 @@ public class NativeCarCatalogTest {
                     if (header.startsWith("POST /rest/getPlaylists ")) {
                         response.put("playlists", new JSONObject().put("playlist", new JSONArray()
                                 .put(new JSONObject().put("id", "7").put("name", "Mix"))));
+                    } else if (header.startsWith("POST /rest/getAlbumList2 ")) {
+                        albumListRequests++;
+                        JSONArray albums = new JSONArray()
+                                .put(new JSONObject().put("id", "album-1984").put("name", "1984"))
+                                .put(new JSONObject().put("id", "album-abra").put("name", "Abracadabra").put("displayArtist", "The Wizards").put("artist", "Wizards"))
+                                .put(new JSONObject().put("id", "album-eclipse").put("name", "Eclipse").put("artist", "Echo"))
+                                .put(new JSONObject().put("id", "album-accent").put("name", "Éclipse")
+                                        .put("albumArtists", new JSONArray().put(new JSONObject().put("name", "Écho"))))
+                                .put(new JSONObject().put("id", "album-object").put("name", "Object Album")
+                                        .put("albumArtists", new JSONObject().put("name", "Object Artist")))
+                                .put(new JSONObject().put("id", "album-string").put("name", "String Album")
+                                        .put("albumArtists", "String Artist"))
+                                .put(new JSONObject().put("id", "album-uber").put("name", "Über").put("displayArtist", "Rammstein"));
+                        if (manyAlbumLetters)
+                            for (int i = 0; i < 51; i++)
+                                albums.put(new JSONObject().put("id", "many-" + i).put("name", "Album " + i));
+                        response.put("albumList2", new JSONObject().put("album", albums));
                     } else if (header.startsWith("POST /rest/getPlaylist ")) {
                         JSONArray tracks = new JSONArray();
                         for (int i = 0; i < 52; i++) tracks.put(track(i == 50 ? "duplicate" : i == 51 ? "duplicate" : "song" + i));
@@ -150,6 +169,72 @@ public class NativeCarCatalogTest {
         JSONObject track = new JSONObject(nativeItem.getString("data")).getJSONObject("track");
         assertEquals("duplicate", track.getString("musicBrainzId"));
         assertFalse(track.has("path"));
+    }
+
+    @Test public void albumsBrowseByInitialLetterAndRenderMatchingAlbums() throws Exception {
+        MediaItem albums = catalog.browse(NativeCarCatalog.ROOT_ID).get(0);
+        List<MediaItem> letters = catalog.browse(albums.mediaId);
+
+        assertEquals(6, letters.size());
+        assertEquals("#", letters.get(0).mediaMetadata.title);
+        assertEquals("A", letters.get(1).mediaMetadata.title);
+        assertEquals("E", letters.get(2).mediaMetadata.title);
+        assertEquals("O", letters.get(3).mediaMetadata.title);
+        assertEquals("S", letters.get(4).mediaMetadata.title);
+        assertEquals("U", letters.get(5).mediaMetadata.title);
+
+        List<MediaItem> aAlbums = catalog.browse(letters.get(1).mediaId);
+        assertEquals(1, aAlbums.size());
+        assertEquals("Abracadabra", aAlbums.get(0).mediaMetadata.title);
+        assertEquals("The Wizards", aAlbums.get(0).mediaMetadata.artist);
+
+        List<MediaItem> eAlbums = catalog.browse(letters.get(2).mediaId);
+        assertEquals(2, eAlbums.size());
+        assertEquals("Eclipse", eAlbums.get(0).mediaMetadata.title);
+        assertEquals("Echo", eAlbums.get(0).mediaMetadata.artist);
+        assertEquals("Éclipse", eAlbums.get(1).mediaMetadata.title);
+        assertEquals("Écho", eAlbums.get(1).mediaMetadata.artist);
+
+        List<MediaItem> objectAlbums = catalog.browse(letters.get(3).mediaId);
+        assertEquals(1, objectAlbums.size());
+        assertEquals("Object Artist", objectAlbums.get(0).mediaMetadata.artist);
+
+        List<MediaItem> stringAlbums = catalog.browse(letters.get(4).mediaId);
+        assertEquals(1, stringAlbums.size());
+        assertEquals("String Artist", stringAlbums.get(0).mediaMetadata.artist);
+
+        List<MediaItem> hashAlbums = catalog.browse(letters.get(0).mediaId);
+        assertEquals(1, hashAlbums.size());
+        assertEquals("1984", hashAlbums.get(0).mediaMetadata.title);
+        assertNull(hashAlbums.get(0).mediaMetadata.artist);
+    }
+
+    @Test public void albumLetterCacheIsReusedUntilAccountChanges() throws Exception {
+        MediaItem albums = catalog.browse(NativeCarCatalog.ROOT_ID).get(0);
+        catalog.browse(albums.mediaId);
+        assertEquals(1, albumListRequests);
+
+        catalog.browse(albums.mediaId);
+        assertEquals(1, albumListRequests);
+
+        store.saveConfig(store.config().put("apiKey", "different"));
+        MediaItem refreshedAlbums = catalog.browse(NativeCarCatalog.ROOT_ID).get(0);
+        catalog.browse(refreshedAlbums.mediaId);
+        assertEquals(2, albumListRequests);
+    }
+
+    @Test public void albumLetterDoesNotPageMatchingAlbums() throws Exception {
+        manyAlbumLetters = true;
+        MediaItem albums = catalog.browse(NativeCarCatalog.ROOT_ID).get(0);
+        List<MediaItem> letters = catalog.browse(albums.mediaId);
+        MediaItem aLetter = null;
+        for (MediaItem letter : letters)
+            if ("A".equals(letter.mediaMetadata.title)) aLetter = letter;
+        assertNotNull(aLetter);
+        List<MediaItem> matching = catalog.browse(aLetter.mediaId);
+        assertEquals(52, matching.size());
+        for (MediaItem album : matching)
+            assertNotEquals("Next", album.mediaMetadata.title);
     }
 
     @Test public void searchResolvesAndRejectsStaleAndMalformedIds() throws Exception {

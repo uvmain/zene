@@ -1,4 +1,4 @@
-package com.ianbaron.zene;
+package com.uvmain.zene;
 
 import android.app.Application;
 import androidx.media3.cast.Cast;

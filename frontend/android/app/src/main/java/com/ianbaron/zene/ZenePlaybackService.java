@@ -1,4 +1,4 @@
-package com.ianbaron.zene;
+package com.uvmain.zene;
 
 import android.os.Bundle;
 import android.os.Handler;
@@ -49,8 +49,8 @@ import java.util.concurrent.Executors;
 
 @UnstableApi
 public final class ZenePlaybackService extends MediaLibraryService {
-    static final String CLEAR_COMMAND = "com.ianbaron.zene.CLEAR_SESSION";
-    static final String RANDOM_COMMAND = "com.ianbaron.zene.PLAY_RANDOM";
+    static final String CLEAR_COMMAND = "com.uvmain.zene.CLEAR_SESSION";
+    static final String RANDOM_COMMAND = "com.uvmain.zene.PLAY_RANDOM";
     private Player player;
     private MediaLibrarySession session;
     private NativeStore store;

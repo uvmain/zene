@@ -1,4 +1,4 @@
-package com.ianbaron.zene;
+package com.uvmain.zene;
 
 import android.net.Uri;
 import android.os.Bundle;
@@ -15,7 +15,9 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 
 /** Synchronous catalog operations; invoke on a worker and deliver their result asynchronously. */
@@ -29,6 +31,9 @@ final class NativeCarCatalog {
     private static final int SEARCH_PREVIEW = 5;
     private static final int MAX_RESPONSE = 8 * 1024 * 1024;
     private final NativeStore store;
+    private static final Object ALBUM_CACHE_LOCK = new Object();
+    private static String albumCacheAccount;
+    private static JSONArray albumCache;
 
     NativeCarCatalog(NativeStore store) { this.store = store; }
 
@@ -132,8 +137,11 @@ final class NativeCarCatalog {
             boolean keyed = n.kind.equals("album") || n.kind.equals("artist") || n.kind.equals("playlist");
             boolean search = n.kind.equals("songs") || n.kind.equals("search-albums") || n.kind.equals("search-artists");
             boolean category = n.kind.equals("albums") || n.kind.equals("artists") || n.kind.equals("playlists");
+            boolean albumLetter = n.kind.equals("album-letter");
             boolean random = n.kind.equals("random") && n.key.isEmpty() && n.offset == 0 && n.index == -1;
-            if ((!keyed && !search && !category && !random) || (keyed && n.key.isEmpty()) || (category && !n.key.isEmpty())
+            if ((!keyed && !search && !category && !albumLetter && !random)
+                    || (keyed && n.key.isEmpty()) || (category && !n.key.isEmpty())
+                    || (albumLetter && (!n.key.matches("[A-Z#]") || n.offset != 0))
                     || (n.offset < 0 || n.offset > MAX_OFFSET || n.offset % PAGE != 0)
                     || n.index < -1 || n.index >= PAGE || (n.index == -1) != n.song.isEmpty()
                     || (n.index >= 0 && !(n.kind.equals("album") || n.kind.equals("playlist") || n.kind.equals("songs")))
@@ -178,10 +186,63 @@ final class NativeCarCatalog {
         return a;
     }
 
+    private JSONArray albumCache(Context c) throws IOException {
+        synchronized (ALBUM_CACHE_LOCK) {
+            if (albumCache != null && c.account.equals(albumCacheAccount)) return albumCache;
+            JSONArray all = new JSONArray();
+            int offset = 0;
+            while (true) {
+                JSONArray page = array(request(c, "getAlbumList2", "type", "alphabeticalByName",
+                        "size", "500", "offset", Integer.toString(offset)), "albumList2", "album");
+                for (int i = 0; i < page.length(); i++) all.put(object(page, i));
+                if (page.length() < 500) break;
+                offset += page.length();
+            }
+            albumCacheAccount = c.account;
+            albumCache = all;
+            return albumCache;
+        }
+    }
+
+    private static String albumLetter(JSONObject album) {
+        String name = album.optString("name", album.optString("title"));
+        if (name.isEmpty()) return "#";
+        String folded = Normalizer.normalize(name, Normalizer.Form.NFD)
+                .replaceAll("\\p{Mn}+", "");
+        if (folded.isEmpty()) return "#";
+        char first = folded.charAt(0);
+        if (first >= 'a' && first <= 'z') return Character.toString(Character.toUpperCase(first));
+        if (first >= 'A' && first <= 'Z') return Character.toString(first);
+        return "#";
+    }
+
+    private static LinkedHashMap<String, JSONArray> albumLetters(JSONArray albums) throws IOException {
+        LinkedHashMap<String, JSONArray> grouped = new LinkedHashMap<>();
+        for (int i = 0; i < albums.length(); i++) {
+            JSONObject album = object(albums, i);
+            String letter = albumLetter(album);
+            if (!grouped.containsKey(letter)) grouped.put(letter, new JSONArray());
+            grouped.get(letter).put(album);
+        }
+        LinkedHashMap<String, JSONArray> ordered = new LinkedHashMap<>();
+        if (grouped.containsKey("#")) ordered.put("#", grouped.get("#"));
+        for (char letter = 'A'; letter <= 'Z'; letter++) {
+            String key = Character.toString(letter);
+            if (grouped.containsKey(key)) ordered.put(key, grouped.get(key));
+        }
+        return ordered;
+    }
+
+    private JSONArray albumLetterAlbums(Context c, String letter) throws IOException {
+        LinkedHashMap<String, JSONArray> grouped = albumLetters(albumCache(c));
+        return grouped.containsKey(letter) ? grouped.get(letter) : new JSONArray();
+    }
+
     private JSONArray entries(Context c, Node n) throws IOException {
         String offset = Integer.toString(n.offset);
         switch (n.kind) {
-            case "albums": return array(request(c, "getAlbumList2", "type", "alphabeticalByName", "size", "51", "offset", offset), "albumList2", "album");
+            case "albums": return albumCache(c);
+            case "album-letter": return albumLetterAlbums(c, n.key);
             case "artists": return array(request(c, "getArtistList", "type", "alphabetical", "size", "51", "offset", offset), "artistList", "artist");
             case "playlists": return array(request(c, "getPlaylists"), "playlists", "playlist");
             case "album": return array(request(c, "getAlbum", "id", n.key), "album", "song");
@@ -198,7 +259,7 @@ final class NativeCarCatalog {
     }
 
     private static boolean serverPaged(Node n) {
-        return n.kind.equals("albums") || n.kind.equals("artists") || n.kind.equals("songs") || n.kind.startsWith("search-");
+        return n.kind.equals("artists") || n.kind.equals("songs") || n.kind.startsWith("search-");
     }
 
     private static JSONObject object(JSONArray array, int index) throws IOException {
@@ -217,6 +278,43 @@ final class NativeCarCatalog {
         MediaMetadata metadata = new MediaMetadata.Builder().setTitle(title).setIsBrowsable(true)
                 .setIsPlayable(playable).setArtworkUri(art).build();
         return new MediaItem.Builder().setMediaId(id(node)).setMediaMetadata(metadata).build();
+    }
+
+    private static MediaItem folder(Node node, String title, String artist, boolean playable, Uri art) throws IOException {
+        MediaMetadata.Builder metadata = new MediaMetadata.Builder().setTitle(title).setIsBrowsable(true)
+                .setIsPlayable(playable).setArtworkUri(art);
+        if (!artist.isEmpty()) metadata.setArtist(artist);
+        return new MediaItem.Builder().setMediaId(id(node)).setMediaMetadata(metadata.build()).build();
+    }
+
+    private static String albumArtist(JSONObject album) {
+        for (String field : new String[] {"displayArtist", "artist"}) {
+            Object value = album.opt(field);
+            if (value instanceof String) {
+                String artist = ((String) value).trim();
+                if (!artist.isEmpty()) return artist;
+            }
+        }
+        Object albumArtists = album.opt("albumArtists");
+        if (albumArtists instanceof JSONArray) {
+            JSONArray artists = (JSONArray) albumArtists;
+            ArrayList<String> names = new ArrayList<>();
+            for (int i = 0; i < artists.length(); i++) {
+                Object entry = artists.opt(i);
+                String name = "";
+                if (entry instanceof JSONObject) name = ((JSONObject) entry).optString("name", "").trim();
+                else if (entry instanceof String) name = ((String) entry).trim();
+                if (!name.isEmpty()) names.add(name);
+            }
+            if (!names.isEmpty()) return String.join(", ", names);
+        } else if (albumArtists instanceof JSONObject) {
+            String artist = ((JSONObject) albumArtists).optString("name", "").trim();
+            if (!artist.isEmpty()) return artist;
+        } else if (albumArtists instanceof String) {
+            String artist = ((String) albumArtists).trim();
+            if (!artist.isEmpty()) return artist;
+        }
+        return "";
     }
 
     private static MediaItem song(Context c, Node parent, int index, JSONObject track) throws IOException {
@@ -266,10 +364,12 @@ final class NativeCarCatalog {
                 result = folder(n, "Next", false, null);
             } else {
                 String title;
+                String artist = "";
                 boolean playable = false;
                 Uri art = null;
                 switch (n.kind) {
                     case "albums": title = "Albums"; break;
+                    case "album-letter": title = n.key; break;
                     case "artists": title = "Artists"; break;
                     case "songs": title = n.key.isEmpty() ? "Tracks" : moreTitle(n.kind); break;
                     case "playlists": title = "Playlists"; break;
@@ -280,12 +380,14 @@ final class NativeCarCatalog {
                                 .optJSONObject(n.kind);
                         if (object == null) throw new IOException("Missing " + n.kind + " in server response");
                         title = object.optString("name", object.optString("title"));
+                        if (n.kind.equals("album")) artist = albumArtist(object);
                         playable = true;
                         art = artworkUri(c, coverId(n.kind, object));
                         break;
                     default: throw new IOException("Unsupported catalog item");
                 }
-                result = folder(n, title, playable, art);
+                result = n.kind.equals("album") ? folder(n, title, artist, playable, art)
+                        : folder(n, title, playable, art);
             }
         }
         current(c);
@@ -294,6 +396,22 @@ final class NativeCarCatalog {
 
     private List<MediaItem> children(Context c, Node n) throws IOException {
         JSONArray items = entries(c, n);
+        if (n.kind.equals("albums")) {
+            ArrayList<MediaItem> letters = new ArrayList<>();
+            for (String letter : albumLetters(items).keySet())
+                letters.add(folder(node(c, "album-letter", letter, 0), letter, false, null));
+            return letters;
+        }
+        if (n.kind.equals("album-letter")) {
+            ArrayList<MediaItem> albums = new ArrayList<>();
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject item = object(items, i);
+                String name = item.optString("name", item.optString("title"));
+                albums.add(folder(node(c, "album", itemId(item), 0), name, albumArtist(item), true,
+                        artworkUri(c, coverId("album", item))));
+            }
+            return albums;
+        }
         int start = serverPaged(n) ? 0 : n.offset;
         int end = Math.min(items.length(), start + PAGE);
         ArrayList<MediaItem> result = new ArrayList<>();
@@ -306,8 +424,12 @@ final class NativeCarCatalog {
                     String kind = n.kind.equals("artists") || n.kind.equals("search-artists") ? "artist"
                             : n.kind.equals("playlists") ? "playlist" : "album";
                     String name = item.optString("name", item.optString("title"));
-                    result.add(folder(node(c, kind, itemId(item), 0), name, true,
-                            artworkUri(c, coverId(kind, item))));
+                    if (kind.equals("album"))
+                        result.add(folder(node(c, kind, itemId(item), 0), name, albumArtist(item), true,
+                                artworkUri(c, coverId(kind, item))));
+                    else
+                        result.add(folder(node(c, kind, itemId(item), 0), name, true,
+                                artworkUri(c, coverId(kind, item))));
             }
         }
         if (items.length() > end && n.offset <= MAX_OFFSET - PAGE)
