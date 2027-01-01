@@ -88,6 +88,10 @@ public class NativeCarCatalogTest {
                                 .put(new JSONObject().put("id", "album-eclipse").put("name", "Eclipse").put("artist", "Echo"))
                                 .put(new JSONObject().put("id", "album-accent").put("name", "Éclipse")
                                         .put("albumArtists", new JSONArray().put(new JSONObject().put("name", "Écho"))))
+                                .put(new JSONObject().put("id", "album-object").put("name", "Object Album")
+                                        .put("albumArtists", new JSONObject().put("name", "Object Artist")))
+                                .put(new JSONObject().put("id", "album-string").put("name", "String Album")
+                                        .put("albumArtists", "String Artist"))
                                 .put(new JSONObject().put("id", "album-uber").put("name", "Über").put("displayArtist", "Rammstein"));
                         if (manyAlbumLetters)
                             for (int i = 0; i < 51; i++)
@@ -171,11 +175,13 @@ public class NativeCarCatalogTest {
         MediaItem albums = catalog.browse(NativeCarCatalog.ROOT_ID).get(0);
         List<MediaItem> letters = catalog.browse(albums.mediaId);
 
-        assertEquals(4, letters.size());
+        assertEquals(6, letters.size());
         assertEquals("#", letters.get(0).mediaMetadata.title);
         assertEquals("A", letters.get(1).mediaMetadata.title);
         assertEquals("E", letters.get(2).mediaMetadata.title);
-        assertEquals("U", letters.get(3).mediaMetadata.title);
+        assertEquals("O", letters.get(3).mediaMetadata.title);
+        assertEquals("S", letters.get(4).mediaMetadata.title);
+        assertEquals("U", letters.get(5).mediaMetadata.title);
 
         List<MediaItem> aAlbums = catalog.browse(letters.get(1).mediaId);
         assertEquals(1, aAlbums.size());
@@ -188,6 +194,14 @@ public class NativeCarCatalogTest {
         assertEquals("Echo", eAlbums.get(0).mediaMetadata.artist);
         assertEquals("Éclipse", eAlbums.get(1).mediaMetadata.title);
         assertEquals("Écho", eAlbums.get(1).mediaMetadata.artist);
+
+        List<MediaItem> objectAlbums = catalog.browse(letters.get(3).mediaId);
+        assertEquals(1, objectAlbums.size());
+        assertEquals("Object Artist", objectAlbums.get(0).mediaMetadata.artist);
+
+        List<MediaItem> stringAlbums = catalog.browse(letters.get(4).mediaId);
+        assertEquals(1, stringAlbums.size());
+        assertEquals("String Artist", stringAlbums.get(0).mediaMetadata.artist);
 
         List<MediaItem> hashAlbums = catalog.browse(letters.get(0).mediaId);
         assertEquals(1, hashAlbums.size());
