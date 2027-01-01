@@ -19,7 +19,6 @@ import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 
 /** Synchronous catalog operations; invoke on a worker and deliver their result asynchronously. */
 @UnstableApi
@@ -32,8 +31,9 @@ final class NativeCarCatalog {
     private static final int SEARCH_PREVIEW = 5;
     private static final int MAX_RESPONSE = 8 * 1024 * 1024;
     private final NativeStore store;
-    private String albumCacheAccount;
-    private JSONArray albumCache;
+    private static final Object ALBUM_CACHE_LOCK = new Object();
+    private static String albumCacheAccount;
+    private static JSONArray albumCache;
 
     NativeCarCatalog(NativeStore store) { this.store = store; }
 
@@ -186,29 +186,34 @@ final class NativeCarCatalog {
         return a;
     }
 
-    private synchronized JSONArray albumCache(Context c) throws IOException {
-        if (albumCache != null && c.account.equals(albumCacheAccount)) return albumCache;
-        JSONArray all = new JSONArray();
-        int offset = 0;
-        while (offset <= MAX_OFFSET) {
-            JSONArray page = array(request(c, "getAlbumList2", "type", "alphabeticalByName",
-                    "size", "500", "offset", Integer.toString(offset)), "albumList2", "album");
-            for (int i = 0; i < page.length(); i++) all.put(object(page, i));
-            if (page.length() < 500) break;
-            offset += page.length();
+    private JSONArray albumCache(Context c) throws IOException {
+        synchronized (ALBUM_CACHE_LOCK) {
+            if (albumCache != null && c.account.equals(albumCacheAccount)) return albumCache;
+            JSONArray all = new JSONArray();
+            int offset = 0;
+            while (true) {
+                JSONArray page = array(request(c, "getAlbumList2", "type", "alphabeticalByName",
+                        "size", "500", "offset", Integer.toString(offset)), "albumList2", "album");
+                for (int i = 0; i < page.length(); i++) all.put(object(page, i));
+                if (page.length() < 500) break;
+                offset += page.length();
+            }
+            albumCacheAccount = c.account;
+            albumCache = all;
+            return albumCache;
         }
-        albumCacheAccount = c.account;
-        albumCache = all;
-        return albumCache;
     }
 
     private static String albumLetter(JSONObject album) {
-        String name = album.optString("name", album.optString("title")).trim();
+        String name = album.optString("name", album.optString("title"));
         if (name.isEmpty()) return "#";
         String folded = Normalizer.normalize(name, Normalizer.Form.NFD)
-                .replaceAll("\\p{Mn}+", "").toUpperCase(Locale.US);
+                .replaceAll("\\p{Mn}+", "");
+        if (folded.isEmpty()) return "#";
         char first = folded.charAt(0);
-        return first >= 'A' && first <= 'Z' ? Character.toString(first) : "#";
+        if (first >= 'a' && first <= 'z') return Character.toString(Character.toUpperCase(first));
+        if (first >= 'A' && first <= 'Z') return Character.toString(first);
+        return "#";
     }
 
     private static LinkedHashMap<String, JSONArray> albumLetters(JSONArray albums) throws IOException {
@@ -356,6 +361,16 @@ final class NativeCarCatalog {
             for (String letter : albumLetters(items).keySet())
                 letters.add(folder(node(c, "album-letter", letter, 0), letter, false, null));
             return letters;
+        }
+        if (n.kind.equals("album-letter")) {
+            ArrayList<MediaItem> albums = new ArrayList<>();
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject item = object(items, i);
+                String name = item.optString("name", item.optString("title"));
+                albums.add(folder(node(c, "album", itemId(item), 0), name, true,
+                        artworkUri(c, coverId("album", item))));
+            }
+            return albums;
         }
         int start = serverPaged(n) ? 0 : n.offset;
         int end = Math.min(items.length(), start + PAGE);
