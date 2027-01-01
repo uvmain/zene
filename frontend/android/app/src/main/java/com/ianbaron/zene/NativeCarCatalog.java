@@ -1,4 +1,4 @@
-package com.ianbaron.zene;
+package com.uvmain.zene;
 
 import android.net.Uri;
 import android.os.Bundle;

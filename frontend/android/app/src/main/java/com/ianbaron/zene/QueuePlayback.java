@@ -1,4 +1,4 @@
-package com.ianbaron.zene;
+package com.uvmain.zene;
 
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.DeviceInfo;
