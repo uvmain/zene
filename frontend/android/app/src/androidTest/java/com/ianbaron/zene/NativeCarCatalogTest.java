@@ -86,7 +86,8 @@ public class NativeCarCatalogTest {
                                 .put(new JSONObject().put("id", "album-1984").put("name", "1984"))
                                 .put(new JSONObject().put("id", "album-abra").put("name", "Abracadabra").put("displayArtist", "The Wizards").put("artist", "Wizards"))
                                 .put(new JSONObject().put("id", "album-eclipse").put("name", "Eclipse").put("artist", "Echo"))
-                                .put(new JSONObject().put("id", "album-accent").put("name", "Éclipse").put("albumArtists", "Écho"))
+                                .put(new JSONObject().put("id", "album-accent").put("name", "Éclipse")
+                                        .put("albumArtists", new JSONArray().put(new JSONObject().put("name", "Écho"))))
                                 .put(new JSONObject().put("id", "album-uber").put("name", "Über").put("displayArtist", "Rammstein"));
                         if (manyAlbumLetters)
                             for (int i = 0; i < 51; i++)

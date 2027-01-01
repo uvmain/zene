@@ -288,8 +288,30 @@ final class NativeCarCatalog {
     }
 
     private static String albumArtist(JSONObject album) {
-        for (String field : new String[] {"displayArtist", "artist", "albumArtists"}) {
-            String artist = album.optString(field, "").trim();
+        for (String field : new String[] {"displayArtist", "artist"}) {
+            Object value = album.opt(field);
+            if (value instanceof String) {
+                String artist = ((String) value).trim();
+                if (!artist.isEmpty()) return artist;
+            }
+        }
+        Object albumArtists = album.opt("albumArtists");
+        if (albumArtists instanceof JSONArray) {
+            JSONArray artists = (JSONArray) albumArtists;
+            ArrayList<String> names = new ArrayList<>();
+            for (int i = 0; i < artists.length(); i++) {
+                Object entry = artists.opt(i);
+                String name = "";
+                if (entry instanceof JSONObject) name = ((JSONObject) entry).optString("name", "").trim();
+                else if (entry instanceof String) name = ((String) entry).trim();
+                if (!name.isEmpty()) names.add(name);
+            }
+            if (!names.isEmpty()) return String.join(", ", names);
+        } else if (albumArtists instanceof JSONObject) {
+            String artist = ((JSONObject) albumArtists).optString("name", "").trim();
+            if (!artist.isEmpty()) return artist;
+        } else if (albumArtists instanceof String) {
+            String artist = ((String) albumArtists).trim();
             if (!artist.isEmpty()) return artist;
         }
         return "";
