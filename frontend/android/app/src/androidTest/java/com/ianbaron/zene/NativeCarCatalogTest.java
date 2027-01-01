@@ -84,10 +84,10 @@ public class NativeCarCatalogTest {
                         albumListRequests++;
                         JSONArray albums = new JSONArray()
                                 .put(new JSONObject().put("id", "album-1984").put("name", "1984"))
-                                .put(new JSONObject().put("id", "album-abra").put("name", "Abracadabra"))
-                                .put(new JSONObject().put("id", "album-eclipse").put("name", "Eclipse"))
-                                .put(new JSONObject().put("id", "album-accent").put("name", "Éclipse"))
-                                .put(new JSONObject().put("id", "album-uber").put("name", "Über"));
+                                .put(new JSONObject().put("id", "album-abra").put("name", "Abracadabra").put("displayArtist", "The Wizards").put("artist", "Wizards"))
+                                .put(new JSONObject().put("id", "album-eclipse").put("name", "Eclipse").put("artist", "Echo"))
+                                .put(new JSONObject().put("id", "album-accent").put("name", "Éclipse").put("albumArtists", "Écho"))
+                                .put(new JSONObject().put("id", "album-uber").put("name", "Über").put("displayArtist", "Rammstein"));
                         if (manyAlbumLetters)
                             for (int i = 0; i < 51; i++)
                                 albums.put(new JSONObject().put("id", "many-" + i).put("name", "Album " + i));
@@ -179,15 +179,19 @@ public class NativeCarCatalogTest {
         List<MediaItem> aAlbums = catalog.browse(letters.get(1).mediaId);
         assertEquals(1, aAlbums.size());
         assertEquals("Abracadabra", aAlbums.get(0).mediaMetadata.title);
+        assertEquals("The Wizards", aAlbums.get(0).mediaMetadata.artist);
 
         List<MediaItem> eAlbums = catalog.browse(letters.get(2).mediaId);
         assertEquals(2, eAlbums.size());
         assertEquals("Eclipse", eAlbums.get(0).mediaMetadata.title);
+        assertEquals("Echo", eAlbums.get(0).mediaMetadata.artist);
         assertEquals("Éclipse", eAlbums.get(1).mediaMetadata.title);
+        assertEquals("Écho", eAlbums.get(1).mediaMetadata.artist);
 
         List<MediaItem> hashAlbums = catalog.browse(letters.get(0).mediaId);
         assertEquals(1, hashAlbums.size());
         assertEquals("1984", hashAlbums.get(0).mediaMetadata.title);
+        assertNull(hashAlbums.get(0).mediaMetadata.artist);
     }
 
     @Test public void albumLetterCacheIsReusedUntilAccountChanges() throws Exception {

@@ -280,6 +280,21 @@ final class NativeCarCatalog {
         return new MediaItem.Builder().setMediaId(id(node)).setMediaMetadata(metadata).build();
     }
 
+    private static MediaItem folder(Node node, String title, String artist, boolean playable, Uri art) throws IOException {
+        MediaMetadata.Builder metadata = new MediaMetadata.Builder().setTitle(title).setIsBrowsable(true)
+                .setIsPlayable(playable).setArtworkUri(art);
+        if (!artist.isEmpty()) metadata.setArtist(artist);
+        return new MediaItem.Builder().setMediaId(id(node)).setMediaMetadata(metadata.build()).build();
+    }
+
+    private static String albumArtist(JSONObject album) {
+        for (String field : new String[] {"displayArtist", "artist", "albumArtists"}) {
+            String artist = album.optString(field, "").trim();
+            if (!artist.isEmpty()) return artist;
+        }
+        return "";
+    }
+
     private static MediaItem song(Context c, Node parent, int index, JSONObject track) throws IOException {
         MediaMetadata metadata = new MediaMetadata.Builder().setTitle(track.optString("title"))
                 .setArtist(track.optString("artist")).setAlbumTitle(track.optString("album"))
@@ -327,6 +342,7 @@ final class NativeCarCatalog {
                 result = folder(n, "Next", false, null);
             } else {
                 String title;
+                String artist = "";
                 boolean playable = false;
                 Uri art = null;
                 switch (n.kind) {
@@ -342,12 +358,14 @@ final class NativeCarCatalog {
                                 .optJSONObject(n.kind);
                         if (object == null) throw new IOException("Missing " + n.kind + " in server response");
                         title = object.optString("name", object.optString("title"));
+                        if (n.kind.equals("album")) artist = albumArtist(object);
                         playable = true;
                         art = artworkUri(c, coverId(n.kind, object));
                         break;
                     default: throw new IOException("Unsupported catalog item");
                 }
-                result = folder(n, title, playable, art);
+                result = n.kind.equals("album") ? folder(n, title, artist, playable, art)
+                        : folder(n, title, playable, art);
             }
         }
         current(c);
@@ -367,7 +385,7 @@ final class NativeCarCatalog {
             for (int i = 0; i < items.length(); i++) {
                 JSONObject item = object(items, i);
                 String name = item.optString("name", item.optString("title"));
-                albums.add(folder(node(c, "album", itemId(item), 0), name, true,
+                albums.add(folder(node(c, "album", itemId(item), 0), name, albumArtist(item), true,
                         artworkUri(c, coverId("album", item))));
             }
             return albums;
@@ -384,8 +402,12 @@ final class NativeCarCatalog {
                     String kind = n.kind.equals("artists") || n.kind.equals("search-artists") ? "artist"
                             : n.kind.equals("playlists") ? "playlist" : "album";
                     String name = item.optString("name", item.optString("title"));
-                    result.add(folder(node(c, kind, itemId(item), 0), name, true,
-                            artworkUri(c, coverId(kind, item))));
+                    if (kind.equals("album"))
+                        result.add(folder(node(c, kind, itemId(item), 0), name, albumArtist(item), true,
+                                artworkUri(c, coverId(kind, item))));
+                    else
+                        result.add(folder(node(c, kind, itemId(item), 0), name, true,
+                                artworkUri(c, coverId(kind, item))));
             }
         }
         if (items.length() > end && n.offset <= MAX_OFFSET - PAGE)
